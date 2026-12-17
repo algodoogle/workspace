@@ -70,8 +70,9 @@ The app never acts on its own:
 - **Claude's suggestions and inbox items** go to the Triage Queue. You can edit them, then approve or discard. Discarded items are kept, so the same email is never suggested twice (dedupe by Message-ID).
 - **MCP:**
   - `propose_task` always stages in Triage.
-  - `add_task` writes to a board directly only if `MCP_DIRECT_WRITES=true`, which is off by default.
-  - There are no delete tools.
+  - `add_task` writes directly only if `MCP_DIRECT_WRITES=true`, which is off by default.
+  - `update_task`, `remove_task` (a soft delete), `approve_inbox_item` and `discard_inbox_items` also need `MCP_DIRECT_WRITES=true`; with it off they refuse.
+  - `refresh_inbox` runs the same manual, read-only scan as the button. It is still only ever started by a request.
 - **Email is read-only in code:**
   - The mailbox is opened with `EXAMINE`.
   - Bodies are fetched with `BODY.PEEK[]` only.

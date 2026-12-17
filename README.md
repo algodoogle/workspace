@@ -1,6 +1,6 @@
 # Workspace
 
-A self-hosted personal command center for life tasks, recurring errands, project Kanban boards, ideas and a job search. It also acts as a shared source of truth for Claude Code over MCP.
+A self-hosted personal command center for life tasks, recurring errands, project Kanban boards, ideas and a job search. It also acts as a shared source of truth for Claude Code over MCP: Claude can read your boards, check and sort your email feed, and manage tasks.
 
 **Core rule:** nothing happens automatically. There are no background jobs and no email writes, and recurring rules never generate tasks by themselves. Every change comes from a click or an explicit Claude Code tool call. Inbox suggestions and Claude's proposals wait in a **Triage Queue** until you approve them.
 
@@ -53,16 +53,25 @@ Remote access: put the container behind Tailscale or WireGuard, or a reverse pro
 claude mcp add --transport http workspace http://<server>:8080/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"
 ```
 
+Then ask Claude things like *"check my email and sort it"* or *"what's left on the Discord bot board?"*.
+
 | Tool | What it does |
 |---|---|
 | `list_projects`, `get_project_context`, `get_project_board` | Read a project's board, task descriptions and Ideas/Notes (markdown or JSON) |
+| `list_tasks`, `get_task` | List tasks by project, status, domain or tag; read one in full |
 | `get_today`, `list_jobs`, `search` | Read the Today queue, the job pipeline, or search everything |
+| `inbox_status`, `refresh_inbox` | Is email connected; check the mailbox now (the same read-only scan as the Refresh button) |
+| `list_inbox`, `get_inbox_item` | The email feed: sender, subject, body and the suggested task for each email |
+| `approve_inbox_item` | Accept a suggestion, optionally retitled, re-prioritised, given a due date or filed on a project board/column |
+| `discard_inbox_items` | Dismiss emails that need nothing (they are never suggested again) |
+| `add_task`, `update_task`, `remove_task` | Add a life/job to-do or a board card, edit or move it, tick its checklist, or remove it |
 | `propose_task` | Puts a task in the **Triage Queue** for you to approve |
-| `add_task` | Writes to a board column directly, only if `MCP_DIRECT_WRITES=true`; otherwise it is staged in Triage |
 | `add_idea` | Adds a note to a project's Ideas tab or the global inbox |
 | `update_task_status` | Moves a task when you tell Claude it is started or done |
 
-There are no delete tools. The same data is available over REST: `GET /api/projects/{id}/context` returns the markdown brief, and the API docs are at `/api/docs`.
+**Direct writes.** Set `MCP_DIRECT_WRITES=true` to let Claude add, edit and remove tasks and approve or discard email-feed items. With it off (the default), `add_task` is staged in the Triage Queue and the other write tools refuse with a message saying so. Either way Claude Code asks you before each tool call unless you allowed that tool. `remove_task` is a soft delete: the row stays in the database. Claude's changes appear in the open app straight away.
+
+The mailbox itself is never changed: the Gmail grant is read-only, so "sorting" means deciding what each email becomes in the app. The same data is available over REST: `GET /api/projects/{id}/context` returns the markdown brief, and the API docs are at `/api/docs`.
 
 ## Email (read-only)
 
