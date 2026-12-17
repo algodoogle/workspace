@@ -34,6 +34,7 @@
 		{ href: '/today', label: 'To-do', key: 'T' },
 		{ href: '/ideas', label: 'Ideas', key: 'I' },
 		{ href: '/projects', label: 'Projects', key: 'P' },
+		{ href: '/jobs', label: 'Jobs', key: 'J' },
 		{ href: '/triage', label: 'Email', key: 'E' }
 	];
 	const active = (href: string) => (href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href));
@@ -270,7 +271,7 @@
 			order: 10;
 			width: 100%;
 			display: grid;
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(5, 1fr);
 		}
 	}
 </style>

@@ -23,7 +23,7 @@
 
 ## Homepage and tabs (2026-12-17)
 
-- The top bar has four tabs: **To-do** (`/today`), **Ideas**, **Projects** (`/projects`) and **Email** (`/triage`). The logo goes home (`g h`). Jobs and Recurring are linked from the To-do tab and the home page.
+- The top bar has five tabs: **To-do** (`/today`), **Ideas**, **Projects** (`/projects`), **Jobs** (`/jobs`) and **Email** (`/triage`). The logo goes home (`g h`). Recurring is linked from the To-do tab and the home page.
 - The home page (`/`) has three columns on desktop and one column below 1000px:
   1. **To do today**: due and undated to-dos, recurring rules that are due, board subtasks in an In Progress column, and job follow-ups and job tasks (`homeToday` in `views.ts`).
   2. **Email**: a Refresh button (the same read-only scan as SCAN INBOX) and one card per email suggestion. Each card can be added as a to-do, board subtask, job task, job, idea or project, or discarded (`EmailCard.svelte`, shared logic in `lib/triage.ts`).
