@@ -30,6 +30,8 @@
   <Config Name="UPDATER_TOKEN" Target="UPDATER_TOKEN" Default="" Mode="" Description="Optional: shared token for the updater" Type="Variable" Display="advanced" Required="false" Mask="true"/>
   <Config Name="IMAP_USER" Target="IMAP_USER" Default="" Mode="" Description="Fallback only: Gmail address for IMAP" Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="IMAP_PASSWORD" Target="IMAP_PASSWORD" Default="" Mode="" Description="Fallback only: Gmail app password" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User the app runs as (owns the Data folder)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group the app runs as" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
   <Config Name="IMAP_HOST" Target="IMAP_HOST" Default="imap.gmail.com" Mode="" Description="IMAP server" Type="Variable" Display="advanced" Required="false" Mask="false">imap.gmail.com</Config>
   <Config Name="SCAN_MAX_DAYS" Target="SCAN_MAX_DAYS" Default="14" Mode="" Description="How far back a scan looks" Type="Variable" Display="advanced" Required="false" Mask="false">14</Config>
 </Container>

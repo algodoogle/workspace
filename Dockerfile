@@ -28,13 +28,16 @@ COPY backend/alembic ./alembic
 COPY backend/alembic.ini ./
 COPY --from=web /web/build ./frontend
 
-# Unraid convention: run as nobody:users (99:100); /data is the persistent volume.
-RUN mkdir -p /data && chown -R 99:100 /data /app
-USER 99:100
+COPY docker/entrypoint.sh /entrypoint.sh
+
+# Unraid convention: the app runs as nobody:users (99:100, override with PUID/PGID).
+# The entrypoint starts as root only to make /data writable, then drops to that user.
+RUN mkdir -p /data && chown -R 99:100 /data
 VOLUME ["/data"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/healthz', timeout=4)"
 
+ENTRYPOINT ["/bin/sh", "/entrypoint.sh"]
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
