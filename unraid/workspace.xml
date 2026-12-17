@@ -1,14 +1,13 @@
 <?xml version="1.0"?>
 <!-- Unraid Docker template (the simple option; docker-compose.yml adds the in-app Update now button).
-     1. Replace OWNER/REPO below with your GitHub repository (lower case).
-     2. If the GitHub package is private, run once in the Unraid terminal:
+     1. Because the GitHub package is private, run once in the Unraid terminal:
           docker login ghcr.io -u <github-user>   (password: a GitHub token with read:packages)
-     3. Copy this file to /boot/config/plugins/dockerMan/templates-user/my-workspace.xml
+     2. Copy this file to /boot/config/plugins/dockerMan/templates-user/my-workspace.xml
         and add the container from Docker > Add Container > Template.
      To update: Docker tab > "Check for updates" > "apply update" (works remotely from the Unraid web UI). -->
 <Container version="2">
   <Name>workspace</Name>
-  <Repository>ghcr.io/OWNER/REPO:latest</Repository>
+  <Repository>ghcr.io/algodoogle/workspace:latest</Repository>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
