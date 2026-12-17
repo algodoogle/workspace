@@ -1,0 +1,79 @@
+/* Industrial hardware + Sublime/Monokai syntax palette. Zero radius, 1px rules, no shadows. */
+:root {
+	--black: #111111;
+	--offwhite: #f4f4f0;
+	--monokai: #272822;
+	--alu-light: #d8d8d4;
+	--alu-dark: #2a2a2a;
+
+	--orange: #ff4f00;
+	--pink: #f92672;
+	--yellow: #e6db74;
+	--green: #a6e22e;
+	--cyan: #66d9ef;
+	--slate: #75715e;
+	--purple: #ae81ff;
+
+	--font-mono: Consolas, 'Cascadia Mono', 'JetBrains Mono', 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace;
+	--font-ui: Consolas, 'Cascadia Mono', 'SF Mono', Menlo, monospace;
+
+	--fs-xs: 11px;
+	--fs-sm: 12px;
+	--fs-md: 13px;
+	--fs-lg: 16px;
+	--fs-xl: 22px;
+
+	--sp-1: 4px;
+	--sp-2: 8px;
+	--sp-3: 12px;
+	--sp-4: 16px;
+	--sp-6: 24px;
+
+	--radius: 0px;
+	--rule: 1px solid var(--line);
+	--speed: 70ms;
+
+	/* semantic: domains and states */
+	--c-life: var(--cyan);
+	--c-project: var(--green);
+	--c-job: var(--pink);
+	--c-idea: var(--yellow);
+	--c-muted: var(--slate);
+	--c-urgent: var(--orange);
+}
+
+[data-theme='dark'] {
+	--bg: var(--black);
+	--surface: var(--monokai);
+	--surface-2: #1c1c19;
+	--panel: var(--alu-dark);
+	--fg: #f8f8f2;
+	--fg-dim: #a8a89c;
+	--line: #3b3b36;
+	--line-strong: #57574f;
+	--key-face: #2f2f2b;
+	--key-edge: #0a0a0a;
+	--focus: var(--orange);
+	color-scheme: dark;
+}
+
+[data-theme='light'] {
+	--bg: var(--offwhite);
+	--surface: #ffffff;
+	--surface-2: #ebebe6;
+	--panel: var(--alu-light);
+	--fg: #111111;
+	--fg-dim: #5c5c55;
+	--line: #c9c9c3;
+	--line-strong: #8f8f88;
+	--key-face: #fbfbf8;
+	--key-edge: #9a9a93;
+	--focus: var(--orange);
+	/* syntax colours darkened for contrast on paper */
+	--c-life: #0f8aa6;
+	--c-project: #5a8a00;
+	--c-job: #d1105a;
+	--c-idea: #9a8a00;
+	--c-muted: #75715e;
+	color-scheme: light;
+}

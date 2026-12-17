@@ -1,0 +1,24 @@
+[project]
+name = "workspace"
+version = "0.1.0"
+description = "Self-hosted personal life, project, job search and agent workspace"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0",
+  "alembic>=1.13",
+  "pydantic-settings>=2.4",
+  "mcp>=2.3,<3",
+  "sse-starlette>=2.1",
+  "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

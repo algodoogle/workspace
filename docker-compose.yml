@@ -1,0 +1,14 @@
+services:
+  workspace:
+    build: .
+    image: workspace:latest
+    container_name: workspace
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      # On Unraid map a cache/pool path, e.g. /mnt/cache/appdata/workspace:/data (not /mnt/user, see README)
+      - ./data:/data

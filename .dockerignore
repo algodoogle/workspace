@@ -1,0 +1,10 @@
+.git
+.env
+data
+**/.venv
+**/__pycache__
+**/.pytest_cache
+backend/tests
+frontend/node_modules
+frontend/.svelte-kit
+frontend/build

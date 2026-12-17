@@ -1,0 +1,250 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	border-radius: 0 !important;
+}
+
+html,
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--fg);
+	font-family: var(--font-ui);
+	font-size: var(--fs-md);
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+	-webkit-tap-highlight-color: transparent;
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+a:hover {
+	color: var(--orange);
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+input[type='text'],
+input[type='search'],
+input[type='password'],
+input[type='date'],
+input[type='datetime-local'],
+input[type='url'],
+input[type='number'],
+select,
+textarea {
+	background: var(--surface-2);
+	border: var(--rule);
+	padding: 6px 8px;
+	width: 100%;
+	outline: none;
+}
+input:focus,
+select:focus,
+textarea:focus {
+	border-color: var(--focus);
+}
+textarea {
+	resize: vertical;
+	min-height: 120px;
+	font-family: var(--font-mono);
+	tab-size: 4;
+}
+
+:focus-visible {
+	outline: 1px solid var(--focus);
+	outline-offset: 1px;
+}
+
+::selection {
+	background: var(--orange);
+	color: var(--black);
+}
+
+/* ---- utility --------------------------------------------------------------- */
+.label {
+	font-size: var(--fs-xs);
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+	color: var(--fg-dim);
+}
+.dim {
+	color: var(--fg-dim);
+}
+.mono {
+	font-family: var(--font-mono);
+}
+.num {
+	font-variant-numeric: tabular-nums;
+	font-family: var(--font-mono);
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--sp-2);
+}
+.spacer {
+	flex: 1;
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sp-2);
+}
+
+/* Enclosure: a labelled panel with a hardware-style header strip */
+.enclosure {
+	border: var(--rule);
+	background: var(--surface);
+}
+.enclosure > header {
+	display: flex;
+	align-items: center;
+	gap: var(--sp-2);
+	padding: 6px 10px;
+	border-bottom: var(--rule);
+	background: var(--surface-2);
+	font-size: var(--fs-xs);
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+}
+.enclosure > header .count {
+	color: var(--fg-dim);
+}
+
+/* Dense list rows */
+.list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.list > li {
+	display: grid;
+	grid-template-columns: 18px 1fr auto;
+	align-items: center;
+	gap: var(--sp-2);
+	padding: 5px 10px;
+	border-bottom: var(--rule);
+	min-height: 32px;
+}
+.list > li:last-child {
+	border-bottom: 0;
+}
+.list > li:hover {
+	background: var(--surface-2);
+}
+.empty {
+	padding: 14px 10px;
+	color: var(--fg-dim);
+	font-size: var(--fs-sm);
+}
+
+/* Markdown + code */
+.md {
+	font-family: var(--font-ui);
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+.md h1,
+.md h2,
+.md h3 {
+	font-size: var(--fs-md);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	margin: 1em 0 0.4em;
+}
+.md p {
+	margin: 0.4em 0;
+}
+.md a {
+	color: var(--cyan);
+	text-decoration: underline;
+}
+.md code {
+	font-family: var(--font-mono);
+	background: var(--surface-2);
+	padding: 0 3px;
+	color: var(--c-idea);
+}
+.md pre {
+	background: var(--monokai);
+	color: #f8f8f2;
+	border: 1px solid var(--line);
+	padding: 10px 12px;
+	overflow-x: auto;
+	font-size: var(--fs-sm);
+}
+.md pre code {
+	background: none;
+	padding: 0;
+	color: inherit;
+}
+.md blockquote {
+	margin: 0.4em 0;
+	padding-left: 10px;
+	border-left: 2px solid var(--slate);
+	color: var(--fg-dim);
+}
+.md ul,
+.md ol {
+	padding-left: 1.4em;
+}
+
+/* Monokai highlight.js theme */
+.hljs-comment,
+.hljs-quote {
+	color: #75715e;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-tag {
+	color: #f92672;
+}
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp {
+	color: #e6db74;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id {
+	color: #a6e22e;
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-params,
+.hljs-attr,
+.hljs-variable.language_ {
+	color: #66d9ef;
+}
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+	color: #ae81ff;
+}
+.hljs-meta,
+.hljs-decorator {
+	color: #fd971f;
+}
+
+@media (max-width: 720px) {
+	html,
+	body {
+		font-size: 14px;
+	}
+}
