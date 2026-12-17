@@ -88,7 +88,7 @@ def approve(
 
 
 def discard(db: Session, item: TriageItem) -> TriageItem:
-    """Kept (not deleted) so the same email is never suggested again."""
+    """Kept (not deleted) so a normal inbox check never suggests the same email again."""
     if item.status != "pending":
         raise Invalid(f"triage item is already {item.status}")
     item.status = "discarded"

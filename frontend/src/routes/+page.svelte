@@ -47,7 +47,8 @@
 		try {
 			const res = await ws.scanInbox(unread);
 			const byClaude = res.claude_reviewed ? `, ${res.claude_reviewed} reviewed by Claude` : '';
-			ws.notify(`Checked ${res.scanned} ${unread ? 'unread ' : ''}email(s), ${res.staged} new${byClaude}`);
+			const again = res.rechecked ? `, ${res.rechecked} rechecked` : '';
+			ws.notify(`Checked ${res.scanned} ${unread ? 'unread ' : ''}email(s), ${res.staged} new${again}${byClaude}`);
 			if (res.claude_failed) ws.notify(`Claude couldn't review ${res.claude_failed} email(s): ${res.claude_error}. Used the built-in rules instead.`, 'warn');
 			inbox = await ws.inboxStatus();
 		} catch (e: any) {

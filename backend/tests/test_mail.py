@@ -127,8 +127,39 @@ def test_unread_recheck_searches_unseen_and_keeps_cursor(session):
     assert res["scanned"] == 1 and res["staged"] == 1 and res["unread"] is True
     assert ("uid", "SEARCH", None, "UNSEEN") in fake.calls
     assert _state(session)["last_uid"] == cursor
-    # Dedupe still holds on a second recheck.
-    assert scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True)["staged"] == 0
+    # A second recheck looks at the same email again: no new row, the suggestion is refreshed.
+    again = scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True)
+    assert again["staged"] == 0 and again["rechecked"] == 1
+    assert session.query(TriageItem).count() == 1
+
+
+def test_unread_recheck_brings_back_emails_seen_before(session):
+    """Recheck unread looks at every unread email again; only approved ones are left alone."""
+    from app.mail.scan import scan_inbox
+    from app.models import TriageItem
+    from app.services import triage
+
+    fake = FakeIMAP({
+        1: raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<r1@x>"),
+        2: raw_email("Hello", "Just saying hi", msgid="<r2@x>"),
+        3: raw_email("Another hello", "Also hi", msgid="<r3@x>"),
+    }, seen=set())
+    assert scan_inbox(session, client=ReadOnlyIMAP(fake))["staged"] == 3
+    rent, hello, other = (session.query(TriageItem).filter_by(source_ref=r).one() for r in ("<r1@x>", "<r2@x>", "<r3@x>"))
+    triage.discard(session, hello)
+    task = triage.approve(session, other)
+    session.commit()
+
+    # A normal check still skips everything it has seen.
+    assert scan_inbox(session, client=ReadOnlyIMAP(fake))["staged"] == 0
+
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True)
+    assert res["scanned"] == 3 and res["staged"] == 0 and res["rechecked"] == 2
+    session.refresh(rent), session.refresh(hello), session.refresh(other)
+    assert rent.status == "pending" and rent.payload["title"].startswith("Pay:")
+    assert hello.status == "pending" and hello.reason == "Unread email"
+    assert other.status == "approved" and other.resolved_id == task.id
+    assert session.query(TriageItem).count() == 3
 
 
 def _msg(subject, text, sender="x@y.com"):
@@ -225,9 +256,11 @@ def test_claude_reviews_each_unread_email(session, claude_on):
     assert item.payload["title"].startswith("Review 2 Indeed job alerts")
     assert item.payload["due_at"] == "2026-12-20T00:00:00" and item.payload["tags"] == ["job", "alert"]
 
-    # Already staged: a recheck does not pay for a second review.
-    scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True, claude_client=claude)
-    assert len(claude.prompts) == 1
+    # A recheck reviews the unread email again (read mail is never sent) and replaces the suggestion.
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True, claude_client=claude)
+    assert res["rechecked"] == 1 and res["staged"] == 0
+    assert len(claude.prompts) == 2 and "2 new jobs for you" in claude.prompts[1]
+    assert session.query(TriageItem).count() == 1
 
 
 def test_claude_failure_falls_back_to_rules(session, claude_on):

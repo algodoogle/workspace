@@ -539,7 +539,7 @@ class Workspace {
 	/** Check for new mail, or with unread=true recheck every unread inbox message. */
 	async scanInbox(
 		unread = false
-	): Promise<{ scanned: number; staged: number; claude_reviewed?: number; claude_failed?: number; claude_error?: string }> {
+	): Promise<{ scanned: number; staged: number; rechecked?: number; claude_reviewed?: number; claude_failed?: number; claude_error?: string }> {
 		const res = await request('POST', unread ? '/api/inbox/scan?unread=true' : '/api/inbox/scan');
 		await this.pull();
 		return res;

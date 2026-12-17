@@ -63,7 +63,7 @@ Then ask Claude things like *"check my email and sort it"* or *"what's left on t
 | `inbox_status`, `refresh_inbox` | Is email connected; check the mailbox now (the same read-only scan as the Refresh button) |
 | `list_inbox`, `get_inbox_item` | The email feed: sender, subject, body and the suggested task for each email |
 | `approve_inbox_item` | Accept a suggestion, optionally retitled, re-prioritised, given a due date or filed on a project board/column |
-| `discard_inbox_items` | Dismiss emails that need nothing (they are never suggested again) |
+| `discard_inbox_items` | Dismiss emails that need nothing (a normal check never suggests them again) |
 | `add_task`, `update_task`, `remove_task` | Add a life/job to-do or a board card, edit or move it, tick its checklist, or remove it |
 | `propose_task` | Puts a task in the **Triage Queue** for you to approve |
 | `add_idea` | Adds a note to a project's Ideas tab or the global inbox |
@@ -106,7 +106,7 @@ How read-only is enforced ([backend/app/mail/gmail_api.py](backend/app/mail/gmai
 
 **Every unread email is treated as a potential task.** With `ANTHROPIC_API_KEY` set, each check sends every new unread email to Claude ([claude_review.py](backend/app/mail/claude_review.py)), which suggests one task: for a job alert from Indeed, Totaljobs and the like, a "Review 5 job alerts" task listing each role with its link; for a bill, "Pay … by …"; and so on. The suggestion appears in the Email feed, where you **Add** or **Discard** it; nothing is added by itself. The email text goes to the Claude API, and the calls are billed to that key. `CLAUDE_MODEL` picks the model (default `claude-opus-5-5`); `CLAUDE_EMAIL_REVIEW=false` turns the review off.
 
-Without a key, or if a Claude call fails, deterministic rules ([parser.py](backend/app/mail/parser.py)) classify the email: job alerts, interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. An unread email no rule matches still gets a plain "Check email: …" suggestion. Read emails only go through the rules. Message-ID dedupe means a discarded suggestion is never suggested again, and an email is only sent to Claude once.
+Without a key, or if a Claude call fails, deterministic rules ([parser.py](backend/app/mail/parser.py)) classify the email: job alerts, interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. An unread email no rule matches still gets a plain "Check email: …" suggestion. Read emails only go through the rules. On a normal check, Message-ID dedupe means an email is only suggested, and sent to Claude, once. **Recheck unread** looks at every unread email again, even ones seen before: pending and discarded suggestions are replaced with fresh ones (a new Claude review when enabled) and come back to the feed. Emails you already approved are left alone, so a recheck never makes a duplicate task.
 
 ## Develop
 

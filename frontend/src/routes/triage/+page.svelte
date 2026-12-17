@@ -48,7 +48,8 @@
 		scanning = unread ? 'unread' : 'new';
 		try {
 			const res = await ws.scanInbox(unread);
-			ws.notify(`Scanned ${res.scanned} ${unread ? 'unread ' : ''}message(s), ${res.staged} new suggestion(s)`);
+			const again = res.rechecked ? `, ${res.rechecked} rechecked` : '';
+			ws.notify(`Scanned ${res.scanned} ${unread ? 'unread ' : ''}message(s), ${res.staged} new suggestion(s)${again}`);
 			status = await ws.inboxStatus();
 		} catch (e: any) {
 			ws.notify(e?.message ?? 'Scan failed', 'err');

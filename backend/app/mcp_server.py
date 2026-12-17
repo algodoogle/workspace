@@ -406,8 +406,10 @@ def inbox_status() -> dict[str, Any]:
 @mcp.tool()
 def refresh_inbox(unread_only: bool = False) -> dict[str, Any]:
     """Check the mailbox now (read-only) and stage a suggested task for each new email in the
-    email feed. unread_only=true rechecks every unread inbox message instead of only mail since
-    the last check. An email is never staged twice. Then call list_inbox to sort them."""
+    email feed. A normal check skips emails it has seen before. unread_only=true rechecks every
+    unread inbox message instead, even ones seen earlier: pending or discarded suggestions are
+    replaced with fresh ones and come back as pending; only emails already approved are left
+    alone. Then call list_inbox to sort them."""
     from .mail.scan import ScanError, scan_inbox
 
     with SessionLocal() as db:
@@ -535,7 +537,9 @@ def approve_inbox_item(
 @mcp.tool()
 def discard_inbox_items(triage_ids: list[int]) -> dict[str, Any]:
     """Dismiss one or more email-feed / Triage items (nothing is created). Discarded emails are
-    remembered, so they are never suggested again. Nothing in the mailbox itself changes."""
+    remembered, so a normal check never suggests them again; a recheck of unread mail
+    (refresh_inbox unread_only=true) brings back any that are still unread. Nothing in the
+    mailbox itself changes."""
     _require_writes("discard_inbox_items")
     done: list[int] = []
     skipped: dict[int, str] = {}
