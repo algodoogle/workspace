@@ -14,6 +14,13 @@
 	const today = localDate();
 	const tone = $derived(task.domain === 'job' ? 'job' : task.domain === 'project' ? 'project' : 'life');
 	const project = $derived(task.project_id ? ws.data.projects[task.project_id] : null);
+	const checks = $derived(task.checklist ?? []);
+	const ticked = $derived(checks.filter((c) => c.done).length);
+
+	function tick(i: number) {
+		const current = ws.data.tasks[task.id] ?? task;
+		ws.setChecklist(current, (current.checklist ?? []).map((c, j) => (j === i ? { ...c, done: !c.done } : { ...c })));
+	}
 </script>
 
 <li class:done={task.status === 'done'} class:pending={task._pending}>
@@ -29,9 +36,22 @@
 		{#if task.origin === 'claude'}<span class="origin" title="Added by Claude Code">CC</span>{/if}
 		{#if task.origin === 'inbox'}<span class="origin" title="From inbox scan">IN</span>{/if}
 		{#if showProject && project}<span class="proj">{project.name}</span>{/if}
+		{#if checks.length}<span class="num progress" class:full={ticked === checks.length} title="Subtasks done">☑ {ticked}/{checks.length}</span>{/if}
 		{#each task.tags as tag (tag)}<TagChip {tag} />{/each}
 	</button>
 	<span class="meta num" class:overdue={task.overdue}>{formatDue(task.due_at, today)}</span>
+	{#if checks.length && task.status !== 'done'}
+		<ul class="checks">
+			{#each checks as c, i (i)}
+				<li>
+					<label class:ticked={c.done}>
+						<input type="checkbox" checked={c.done} onchange={() => tick(i)} />
+						<span>{c.text}</span>
+					</label>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 </li>
 
 <style>
@@ -82,6 +102,39 @@
 		color: var(--purple);
 		padding: 0 3px;
 		line-height: 14px;
+	}
+	.progress {
+		font-size: var(--fs-xs);
+		color: var(--fg-dim);
+	}
+	.progress.full {
+		color: var(--green);
+	}
+	/* Subtasks sit under the title, in the title's column and the one after it. */
+	.checks {
+		grid-column: 2 / -1;
+		list-style: none;
+		margin: 0;
+		padding: 0 0 2px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		font-size: var(--fs-sm);
+	}
+	.checks label {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+		cursor: pointer;
+	}
+	.checks input {
+		width: auto;
+		margin: 0;
+		accent-color: var(--orange);
+	}
+	.checks .ticked span {
+		color: var(--fg-dim);
+		text-decoration: line-through;
 	}
 	.proj {
 		font-size: var(--fs-xs);

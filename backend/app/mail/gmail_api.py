@@ -251,13 +251,18 @@ class GmailReader:
     def profile(self) -> dict[str, Any]:
         return self._get("/profile")
 
-    def fetch_messages(self, since: date, after_ms: int, limit: int) -> Iterator[Message]:
-        """Inbox messages since a date (newest `limit`), oldest first. `uid` is Gmail's internalDate (ms)."""
-        after = max(int(datetime(since.year, since.month, since.day, tzinfo=timezone.utc).timestamp()), after_ms // 1000)
+    def fetch_messages(self, since: date, after_ms: int, limit: int, unread_only: bool = False) -> Iterator[Message]:
+        """Inbox messages since a date (newest `limit`), oldest first. `uid` is Gmail's internalDate (ms).
+        With unread_only, every unread inbox message instead, whatever its age or the cursor."""
+        if unread_only:
+            query, after_ms = "in:inbox is:unread", 0
+        else:
+            after = max(int(datetime(since.year, since.month, since.day, tzinfo=timezone.utc).timestamp()), after_ms // 1000)
+            query = f"in:inbox after:{after}"
         ids: list[str] = []
         page: str | None = None
         while len(ids) < limit:
-            params: dict[str, Any] = {"q": f"in:inbox after:{after}", "maxResults": min(100, limit - len(ids))}
+            params: dict[str, Any] = {"q": query, "maxResults": min(100, limit - len(ids))}
             if page:
                 params["pageToken"] = page
             data = self._get("/messages", params)

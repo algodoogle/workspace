@@ -130,3 +130,25 @@ export function parseTags(text: string): { text: string; tags: string[] } {
 		.trim();
 	return { text: clean, tags };
 }
+
+/** Every tag used so far (deleted rows aside), most used first, then A–Z. Feeds the tag dropdown. */
+export function knownTags(...groups: { tags?: string[]; deleted_at?: string | null }[][]): string[] {
+	const counts = new Map<string, number>();
+	for (const rows of groups)
+		for (const r of rows) {
+			if (r.deleted_at) continue;
+			for (const raw of r.tags ?? []) {
+				const t = raw.replace(/^#/, '').trim().toLowerCase();
+				if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+			}
+		}
+	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+}
+
+/** Dropdown choices for a space-separated tag field: known tags not already in it, matching the word being typed. */
+export function tagSuggestions(value: string, known: string[]): string[] {
+	const words = value.split(/[\s,]+/).map((w) => w.replace(/^#/, '').toLowerCase());
+	const typing = /[\s,]$/.test(value) || !value ? '' : (words.pop() ?? '');
+	const have = new Set(words.filter(Boolean));
+	return known.filter((t) => !have.has(t) && t !== typing && t.startsWith(typing));
+}

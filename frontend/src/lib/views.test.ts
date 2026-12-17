@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Task } from './types';
-import { formatDue, homeToday, nextDay, parseTags, todayView } from './views';
+import { formatDue, homeToday, knownTags, nextDay, parseTags, tagSuggestions, todayView } from './views';
 
 const task = (o: Partial<Task>): Task =>
 	({
@@ -51,5 +51,20 @@ describe('homeToday', () => {
 		expect(v.tasks.map((t) => t.id).sort()).toEqual([1, 5, 6]);
 		expect(v.inProgress.map((t) => t.id)).toEqual([2]);
 		expect(v.jobTasks.map((t) => t.id)).toEqual([4]);
+	});
+});
+
+describe('tag dropdown', () => {
+	it('ranks used tags by count and skips deleted rows', () => {
+		const tasks = [task({ tags: ['errand', 'Shops'] }), task({ tags: ['errand'] }), task({ tags: ['gone'], deleted_at: '2026-12-01' })];
+		expect(knownTags(tasks, [{ tags: ['#python'] }])).toEqual(['errand', 'python', 'shops']);
+	});
+	it('suggests unused tags matching the word being typed', () => {
+		const known = ['errand', 'python', 'shops', 'portfolio'];
+		expect(tagSuggestions('', known)).toEqual(known);
+		expect(tagSuggestions('errand ', known)).toEqual(['python', 'shops', 'portfolio']);
+		expect(tagSuggestions('errand p', known)).toEqual(['python', 'portfolio']);
+		expect(tagSuggestions('#sho', known)).toEqual(['shops']);
+		expect(tagSuggestions('shops', known)).toEqual([]);
 	});
 });

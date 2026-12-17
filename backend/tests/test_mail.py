@@ -107,6 +107,27 @@ def test_scan_is_read_only_and_dedupes(session):
     assert session.query(TriageItem).count() == 2
 
 
+def test_unread_recheck_searches_unseen_and_keeps_cursor(session):
+    from app.mail.scan import _state, scan_inbox
+    from app.models import TriageItem
+
+    fake = FakeIMAP({5: raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<5@x>")})
+    scan_inbox(session, client=ReadOnlyIMAP(fake))
+    cursor = _state(session)["last_uid"]
+    session.query(TriageItem).delete()  # pretend the item was never staged
+    session.commit()
+
+    # A normal check trusts the cursor and finds nothing; a recheck ignores it.
+    assert scan_inbox(session, client=ReadOnlyIMAP(fake))["scanned"] == 0
+    fake.calls.clear()
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True)
+    assert res["scanned"] == 1 and res["staged"] == 1 and res["unread"] is True
+    assert ("uid", "SEARCH", None, "UNSEEN") in fake.calls
+    assert _state(session)["last_uid"] == cursor
+    # Dedupe still holds on a second recheck.
+    assert scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True)["staged"] == 0
+
+
 def _msg(subject, text, sender="x@y.com"):
     return Message(uid=1, message_id="<m>", subject=subject, sender=sender,
                    date=datetime(2026, 12, 16, tzinfo=timezone.utc), text=text)

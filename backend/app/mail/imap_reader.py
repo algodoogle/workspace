@@ -140,14 +140,22 @@ def parse_raw(uid: int, raw: bytes) -> Message:
 
 
 def fetch_messages(
-    client: ReadOnlyIMAP, mailbox: str, since: date, after_uid: int, limit: int, uidvalidity: str | None = None
+    client: ReadOnlyIMAP,
+    mailbox: str,
+    since: date,
+    after_uid: int,
+    limit: int,
+    uidvalidity: str | None = None,
+    unread_only: bool = False,
 ) -> Iterator[Message]:
     """Yield messages since a date. after_uid is only trusted if UIDVALIDITY is unchanged;
-    Message-ID dedupe in the triage queue is the real guard against repeats."""
+    Message-ID dedupe in the triage queue is the real guard against repeats.
+    With unread_only, every unread message instead, whatever its age or the cursor."""
     client.examine(mailbox)
-    if uidvalidity and client.uidvalidity and uidvalidity != client.uidvalidity:
+    if unread_only or (uidvalidity and client.uidvalidity and uidvalidity != client.uidvalidity):
         after_uid = 0
-    typ, data = client.uid_search("SINCE", since.strftime("%d-%b-%Y"))
+    criteria = ("UNSEEN",) if unread_only else ("SINCE", since.strftime("%d-%b-%Y"))
+    typ, data = client.uid_search(*criteria)
     if typ != "OK" or not data or not data[0]:
         return
     uids = [int(u) for u in data[0].split() if int(u) > after_uid]

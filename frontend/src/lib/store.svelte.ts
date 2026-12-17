@@ -536,8 +536,9 @@ class Workspace {
 		this.action(`/api/triage/${itemId}/discard?version=${item.version}`, undefined, `discard triage item`);
 	}
 
-	async scanInbox(): Promise<{ scanned: number; staged: number }> {
-		const res = await request('POST', '/api/inbox/scan');
+	/** Check for new mail, or with unread=true recheck every unread inbox message. */
+	async scanInbox(unread = false): Promise<{ scanned: number; staged: number }> {
+		const res = await request('POST', unread ? '/api/inbox/scan?unread=true' : '/api/inbox/scan');
 		await this.pull();
 		return res;
 	}

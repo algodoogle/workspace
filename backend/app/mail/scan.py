@@ -1,4 +1,9 @@
-"""On-demand inbox scan. Runs only when the user presses SCAN INBOX or runs the CLI."""
+"""On-demand inbox scan. Runs only when the user presses Refresh / Recheck unread or runs the CLI.
+
+Two modes: the default checks for mail newer than the last scan (a cursor); `unread=True`
+rechecks every unread inbox message, ignoring the cursor and the day window. Message-ID dedupe
+in the triage queue stops either from staging the same email twice. A recheck leaves the
+cursor alone, so it can't make the next normal check skip a read message."""
 import json
 from datetime import timedelta
 from typing import Any
@@ -64,7 +69,7 @@ def _stage(db: Session, msg) -> bool:
     return item is not None
 
 
-def scan_gmail(db: Session, reader: gmail_api.GmailReader | None = None) -> dict[str, Any]:
+def scan_gmail(db: Session, reader: gmail_api.GmailReader | None = None, unread: bool = False) -> dict[str, Any]:
     """Read-only scan over the Gmail API (gmail.readonly). Message-ID dedupe stops repeats."""
     st = get_settings()
     if reader is None:
@@ -78,27 +83,24 @@ def scan_gmail(db: Session, reader: gmail_api.GmailReader | None = None) -> dict
     seen = staged = 0
     newest = after_ms
     try:
-        for msg in reader.fetch_messages(since, after_ms, st.scan_max_messages):
+        for msg in reader.fetch_messages(since, after_ms, st.scan_max_messages, unread_only=unread):
             seen += 1
             newest = max(newest, msg.uid)
             staged += _stage(db, msg)
     except gmail_api.GmailError as e:
         raise ScanError(str(e)) from e
-    state.update(
-        last_scan_at=local_now().isoformat(timespec="seconds"),
-        gmail_after_ms=newest,
-        last_seen=seen,
-        last_staged=staged,
-    )
+    state.update(last_scan_at=local_now().isoformat(timespec="seconds"), last_seen=seen, last_staged=staged)
+    if not unread:
+        state["gmail_after_ms"] = newest
     _save_state(db, state)
     db.commit()
-    return {"scanned": seen, "staged": staged, "provider": "gmail", "requests": reader.log}
+    return {"scanned": seen, "staged": staged, "provider": "gmail", "unread": unread, "requests": reader.log}
 
 
-def scan_inbox(db: Session, client: ReadOnlyIMAP | None = None) -> dict[str, Any]:
+def scan_inbox(db: Session, client: ReadOnlyIMAP | None = None, unread: bool = False) -> dict[str, Any]:
     st = get_settings()
     if client is None and gmail_api.connected():
-        return scan_gmail(db)
+        return scan_gmail(db, unread=unread)
     if client is None:
         if not st.imap_configured:
             raise ScanError("Email is not connected. Connect Gmail in Settings.")
@@ -114,25 +116,21 @@ def scan_inbox(db: Session, client: ReadOnlyIMAP | None = None) -> dict[str, Any
     try:
         for msg in fetch_messages(
             client, st.imap_mailbox, since, int(state.get("last_uid", 0)), st.scan_max_messages,
-            uidvalidity=state.get("uidvalidity"),
+            uidvalidity=state.get("uidvalidity"), unread_only=unread,
         ):
             seen += 1
             max_seen = max(max_seen, msg.uid)
             staged += _stage(db, msg)
-        old_validity = state.get("uidvalidity")
-        if old_validity and client.uidvalidity and old_validity != client.uidvalidity:
-            max_uid = max_seen  # mailbox UIDs were renumbered; start the cursor again
-        else:
-            max_uid = max(int(state.get("last_uid", 0)), max_seen)
-        state.update(
-            last_scan_at=local_now().isoformat(timespec="seconds"),
-            last_uid=max_uid,
-            uidvalidity=client.uidvalidity,
-            last_seen=seen,
-            last_staged=staged,
-        )
+        state.update(last_scan_at=local_now().isoformat(timespec="seconds"), last_seen=seen, last_staged=staged)
+        if not unread:  # a recheck leaves the cursor where it was
+            old_validity = state.get("uidvalidity")
+            if old_validity and client.uidvalidity and old_validity != client.uidvalidity:
+                max_uid = max_seen  # mailbox UIDs were renumbered; start the cursor again
+            else:
+                max_uid = max(int(state.get("last_uid", 0)), max_seen)
+            state.update(last_uid=max_uid, uidvalidity=client.uidvalidity)
         _save_state(db, state)
         db.commit()
     finally:
         client.logout()
-    return {"scanned": seen, "staged": staged, "imap_commands": client.log}
+    return {"scanned": seen, "staged": staged, "unread": unread, "imap_commands": client.log}

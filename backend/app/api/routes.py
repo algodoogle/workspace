@@ -235,11 +235,12 @@ def inbox_status(db: Session = Depends(get_db)) -> dict[str, Any]:
 
 
 @api.post("/inbox/scan")
-def inbox_scan(db: Session = Depends(get_db)) -> dict[str, Any]:
+def inbox_scan(unread: bool = False, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Check for new mail, or with ?unread=true recheck every unread inbox message."""
     from ..mail.scan import ScanError, scan_inbox
 
     try:
-        return scan_inbox(db)
+        return scan_inbox(db, unread=unread)
     except ScanError as e:
         raise HTTPException(400, str(e)) from e
 

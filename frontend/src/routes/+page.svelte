@@ -14,7 +14,7 @@
 	const startUtc = new Date(`${today}T00:00:00`).toISOString().slice(0, 19);
 	let editing = $state<Task | null>(null);
 	let quick = $state('');
-	let scanning = $state(false);
+	let scanning = $state<false | 'new' | 'unread'>(false);
 	let inbox = $state<any>(null);
 
 	const view = $derived(
@@ -42,11 +42,11 @@
 		quick = '';
 	}
 
-	async function refresh() {
-		scanning = true;
+	async function refresh(unread = false) {
+		scanning = unread ? 'unread' : 'new';
 		try {
-			const res = await ws.scanInbox();
-			ws.notify(`Checked ${res.scanned} email(s), ${res.staged} new`);
+			const res = await ws.scanInbox(unread);
+			ws.notify(`Checked ${res.scanned} ${unread ? 'unread ' : ''}email(s), ${res.staged} new`);
 			inbox = await ws.inboxStatus();
 		} catch (e: any) {
 			ws.notify(e?.message ?? 'Check failed', 'err');
@@ -126,12 +126,15 @@
 	<!-- 2 · EMAIL -->
 	<section class="enclosure col mail">
 		<header>
-			<span class="lamp" class:on={scanning}></span>
+			<span class="lamp" class:on={!!scanning}></span>
 			<span class="tag">02</span> Email
 			<span class="count num">{emails.length}</span>
 			<span class="spacer"></span>
-			<KeyButton size="sm" variant="primary" onclick={refresh} disabled={scanning || !inbox?.configured} title="Check the inbox (read-only)">
-				{scanning ? 'Checking…' : '↻ Refresh'}
+			<KeyButton size="sm" onclick={() => refresh(true)} disabled={!!scanning || !inbox?.configured} title="Recheck every unread email in the inbox, not just new ones (read-only)">
+				{scanning === 'unread' ? 'Rechecking…' : 'Recheck unread'}
+			</KeyButton>
+			<KeyButton size="sm" variant="primary" onclick={() => refresh()} disabled={!!scanning || !inbox?.configured} title="Check for new email since the last check (read-only)">
+				{scanning === 'new' ? 'Checking…' : '↻ Check new'}
 			</KeyButton>
 		</header>
 		<p class="status">
@@ -148,7 +151,7 @@
 				{#each emails as item (item.id)}<EmailCard {item} />{/each}
 			</ul>
 		{:else}
-			<p class="empty">No emails waiting. Press Refresh to check.</p>
+			<p class="empty">No emails waiting. Press Check new, or Recheck unread to look through every unread email.</p>
 		{/if}
 		{#if proposals}
 			<a class="foot link" href="/triage">{proposals} suggestion{proposals === 1 ? '' : 's'} from Claude in the Email tab →</a>
@@ -248,6 +251,11 @@
 		font-size: var(--fs-xs);
 		color: var(--fg-dim);
 		border-bottom: var(--rule);
+	}
+	/* Two scan buttons: wrap onto a second line rather than clip on narrow columns. */
+	.mail header {
+		flex-wrap: wrap;
+		row-gap: 4px;
 	}
 	.mails :global(li + li) {
 		border-top: var(--rule);

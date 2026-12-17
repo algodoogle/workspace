@@ -30,6 +30,7 @@ class FakeGoogle:
         self.messages = messages  # id -> (internalDate ms, raw rfc822)
         self.scope = scope
         self.calls: list[tuple[str, str]] = []
+        self.queries: list[str] = []
 
     def __call__(self, method, url, form, headers):
         self.calls.append((method, url))
@@ -47,7 +48,8 @@ class FakeGoogle:
             return 200, json.dumps({"emailAddress": "me@gmail.com"}).encode()
         if u.path.endswith("/messages"):
             q = urllib.parse.parse_qs(u.query)["q"][0]
-            assert q.startswith("in:inbox after:")
+            self.queries.append(q)
+            assert q.startswith("in:inbox after:") or q == "in:inbox is:unread"
             return 200, json.dumps({"messages": [{"id": i} for i in sorted(self.messages, reverse=True)]}).encode()
         mid = u.path.rsplit("/", 1)[1]
         internal, raw = self.messages[mid]
@@ -102,6 +104,24 @@ def test_scan_over_gmail_stages_and_dedupes(gmail_env, session):
     again = scan_gmail(session, gmail_api.GmailReader({"refresh_token": "rt"}, fake))
     assert again["staged"] == 0  # cursor + Message-ID dedupe
     assert session.query(TriageItem).count() == 1
+
+
+def test_gmail_unread_recheck_ignores_cursor(gmail_env, session):
+    from app.mail.scan import _state, scan_gmail
+    from app.models import TriageItem
+
+    msgs = {"b1": (1_797_000_000_000, raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<r@x>"))}
+    fake = FakeGoogle(msgs)
+    scan_gmail(session, gmail_api.GmailReader({"refresh_token": "rt"}, fake))
+    cursor = _state(session)["gmail_after_ms"]
+    session.query(TriageItem).delete()
+    session.commit()
+
+    assert scan_gmail(session, gmail_api.GmailReader({"refresh_token": "rt"}, fake))["scanned"] == 0
+    res = scan_gmail(session, gmail_api.GmailReader({"refresh_token": "rt"}, fake), unread=True)
+    assert res["scanned"] == 1 and res["staged"] == 1
+    assert fake.queries[-1] == "in:inbox is:unread"
+    assert _state(session)["gmail_after_ms"] == cursor
 
 
 def test_disconnect_revokes_and_deletes(gmail_env):

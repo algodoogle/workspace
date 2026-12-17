@@ -6,7 +6,7 @@
 	import { TRIAGE_TYPES as TYPES, approvalPayload, retypePayload, titleKey } from '#lib/triage.ts';
 	import { onMount } from 'svelte';
 
-	let scanning = $state(false);
+	let scanning = $state<false | 'new' | 'unread'>(false);
 	let status = $state<any>(null);
 	let edits = $state<Record<number, { type: TriageType; payload: Record<string, any> }>>({});
 	let showResolved = $state(false);
@@ -44,11 +44,11 @@
 		ws.notify('Approved');
 	}
 
-	async function scan() {
-		scanning = true;
+	async function scan(unread = false) {
+		scanning = unread ? 'unread' : 'new';
 		try {
-			const res = await ws.scanInbox();
-			ws.notify(`Scanned ${res.scanned} message(s), ${res.staged} new suggestion(s)`);
+			const res = await ws.scanInbox(unread);
+			ws.notify(`Scanned ${res.scanned} ${unread ? 'unread ' : ''}message(s), ${res.staged} new suggestion(s)`);
 			status = await ws.inboxStatus();
 		} catch (e: any) {
 			ws.notify(e?.message ?? 'Scan failed', 'err');
@@ -62,11 +62,14 @@
 <div class="triage">
 	<section class="enclosure inbox">
 		<header>
-			<span class="lamp" class:on={scanning}></span>
+			<span class="lamp" class:on={!!scanning}></span>
 			Read-only inbox
 			<span class="spacer"></span>
-			<KeyButton variant="primary" onclick={scan} disabled={scanning || !status?.configured}>
-				{scanning ? 'Scanning…' : 'Scan inbox'}
+			<KeyButton onclick={() => scan(true)} disabled={!!scanning || !status?.configured} title="Recheck every unread email, not just new ones">
+				{scanning === 'unread' ? 'Rechecking…' : 'Recheck unread'}
+			</KeyButton>
+			<KeyButton variant="primary" onclick={() => scan()} disabled={!!scanning || !status?.configured} title="Check for new email since the last scan">
+				{scanning === 'new' ? 'Scanning…' : 'Check new'}
 			</KeyButton>
 		</header>
 		<div class="pad row wrap">

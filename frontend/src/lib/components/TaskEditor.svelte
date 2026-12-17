@@ -5,6 +5,7 @@
 	import KeyButton from './KeyButton.svelte';
 	import MarkdownView from './MarkdownView.svelte';
 	import Modal from './Modal.svelte';
+	import TagInput from './TagInput.svelte';
 
 	interface Props {
 		task?: Task | null;
@@ -123,10 +124,10 @@
 			<span class="label">Due / appointment</span>
 			<input type="datetime-local" bind:value={due} />
 		</label>
-		<label>
-			<span class="label">Tags</span>
-			<input type="text" bind:value={tags} placeholder="errand python godot" />
-		</label>
+		<div class="field">
+			<label for="task-tags" class="label">Tags</label>
+			<TagInput id="task-tags" bind:value={tags} placeholder="errand python godot" />
+		</div>
 		<label class="full">
 			<span class="label">Link</span>
 			<input type="url" bind:value={url} placeholder="https://" />
@@ -194,6 +195,11 @@
 	}
 	.full {
 		grid-column: 1 / -1;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
 	.preview {
 		border: var(--rule);
