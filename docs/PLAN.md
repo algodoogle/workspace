@@ -14,11 +14,11 @@
 | 5. Read-only email triage (Gmail IMAP) | **Done.** Tested against a fake IMAP server only, not a real inbox |
 | 6. PWA, offline and sync | **Done.** Offline add, reload and replay checked |
 
-**Not done yet:**
-- The project has **no git commit**. Git has no author name or email configured on this PC. All files are staged on `main`.
-- The Docker image hasn't been built or run. The first build will happen on Unraid.
-- No real Gmail scan has been run.
-- The PWA hasn't been installed on a phone.
+**Not done yet** (tracked on the *Workspace app* board):
+- The repo is committed locally but not yet on GitHub. Publish it from GitHub Desktop; commits list only the owner as author.
+- The Docker image hasn't run on Unraid yet. GitHub Actions builds it on every push to `main`; see README "Run it on Unraid".
+- Gmail now uses OAuth with the read-only `gmail.readonly` scope (IMAP kept as a fallback). It needs a Google Cloud OAuth client before the first real scan.
+- The PWA hasn't been installed on a phone. That needs HTTPS (Tailscale Serve or a reverse proxy).
 - The Tauri desktop wrapper was deferred on purpose. The installed PWA covers desktop for now.
 
 ## Homepage and tabs (2026-12-17)
@@ -29,6 +29,14 @@
   2. **Email**: a Refresh button (the same read-only scan as SCAN INBOX) and one card per email suggestion. Each card can be added as a to-do, board subtask, job task, job, idea or project, or discarded (`EmailCard.svelte`, shared logic in `lib/triage.ts`).
   3. **Active projects**: a compact version of the projects table (`ProjectsTable.svelte`).
 - The app itself is tracked as the **Workspace app** project on its own board.
+
+## Board cards, email and updates (2026-12-17)
+
+- **Checklists:** tasks have a `checklist` (migration `0002`). Tick boxes show on Kanban cards and are edited in the task editor. Ticking the last box moves the card to Done (client and server both enforce it).
+- **+ Today** on a card sets its due date to today, so it shows in To do today. Clicking again clears it.
+- **Outbox fix:** a change queued while an earlier request for the same row is being sent is no longer merged into the in-flight op (which dropped it). It queues behind it and takes that response's version as its base.
+- **Gmail OAuth:** `backend/app/mail/gmail_api.py`. Settings > Connect Gmail runs the Google sign-in (state + PKCE). Only `gmail.readonly` is requested; broader tokens are refused. The reader only issues GETs to an allow-list.
+- **Updates:** `.github/workflows/docker.yml` publishes `ghcr.io/<owner>/<repo>`. `docker-compose.yml` adds a Watchtower (nickfedor fork) updater in HTTP API mode; Settings > Update now calls it. `/api/system` reports the version baked in at build time.
 
 ## Decisions made
 

@@ -10,6 +10,7 @@ from ..config import get_settings
 from ..models import Meta, TriageItem
 from ..services import triage
 from ..services.common import local_now, local_today
+from . import gmail_api
 from .imap_reader import ReadOnlyIMAP, connect, fetch_messages
 from .parser import classify
 
@@ -35,19 +36,72 @@ def _save_state(db: Session, state: dict[str, Any]) -> None:
 
 def scan_status(db: Session) -> dict[str, Any]:
     st = get_settings()
+    g = gmail_api.status()
+    provider = "gmail" if g["gmail_connected"] else "imap" if st.imap_configured else None
     pending = db.scalar(
         select(func.count()).select_from(TriageItem).where(
             TriageItem.status == "pending", TriageItem.deleted_at.is_(None)
         )
     )
-    return {"configured": st.imap_configured, "mailbox": st.imap_mailbox, "pending": pending, **_state(db)}
+    mailbox = g["gmail_email"] if provider == "gmail" else st.imap_mailbox
+    return {"configured": provider is not None, "provider": provider, "mailbox": mailbox, "pending": pending, **g, **_state(db)}
+
+
+def _stage(db: Session, msg) -> bool:
+    proposal = classify(msg)
+    if proposal is None:
+        return False
+    item = triage.stage(
+        db,
+        source="email",
+        source_ref=msg.message_id,
+        proposed_type=proposal.proposed_type,
+        payload=proposal.payload,
+        reason=proposal.reason,
+        snippet=f"{msg.sender}\n{msg.subject}\n\n{msg.text[:1500]}",
+        received_at=msg.date.replace(tzinfo=None) if msg.date else None,
+    )
+    return item is not None
+
+
+def scan_gmail(db: Session, reader: gmail_api.GmailReader | None = None) -> dict[str, Any]:
+    """Read-only scan over the Gmail API (gmail.readonly). Message-ID dedupe stops repeats."""
+    st = get_settings()
+    if reader is None:
+        tok = gmail_api.load_token()
+        if not tok:
+            raise ScanError("Gmail is not connected. Connect it in Settings.")
+        reader = gmail_api.GmailReader(tok)
+    state = _state(db)
+    since = local_today() - timedelta(days=st.scan_max_days)
+    after_ms = int(state.get("gmail_after_ms", 0))
+    seen = staged = 0
+    newest = after_ms
+    try:
+        for msg in reader.fetch_messages(since, after_ms, st.scan_max_messages):
+            seen += 1
+            newest = max(newest, msg.uid)
+            staged += _stage(db, msg)
+    except gmail_api.GmailError as e:
+        raise ScanError(str(e)) from e
+    state.update(
+        last_scan_at=local_now().isoformat(timespec="seconds"),
+        gmail_after_ms=newest,
+        last_seen=seen,
+        last_staged=staged,
+    )
+    _save_state(db, state)
+    db.commit()
+    return {"scanned": seen, "staged": staged, "provider": "gmail", "requests": reader.log}
 
 
 def scan_inbox(db: Session, client: ReadOnlyIMAP | None = None) -> dict[str, Any]:
     st = get_settings()
+    if client is None and gmail_api.connected():
+        return scan_gmail(db)
     if client is None:
         if not st.imap_configured:
-            raise ScanError("Email is not configured. Set IMAP_USER and IMAP_PASSWORD (a Gmail app password).")
+            raise ScanError("Email is not connected. Connect Gmail in Settings.")
         try:
             client = connect(st.imap_host, st.imap_port, st.imap_user, st.imap_password)
         except Exception as e:  # noqa: BLE001
@@ -64,21 +118,7 @@ def scan_inbox(db: Session, client: ReadOnlyIMAP | None = None) -> dict[str, Any
         ):
             seen += 1
             max_seen = max(max_seen, msg.uid)
-            proposal = classify(msg)
-            if proposal is None:
-                continue
-            item = triage.stage(
-                db,
-                source="email",
-                source_ref=msg.message_id,
-                proposed_type=proposal.proposed_type,
-                payload=proposal.payload,
-                reason=proposal.reason,
-                snippet=f"{msg.sender}\n{msg.subject}\n\n{msg.text[:1500]}",
-                received_at=msg.date.replace(tzinfo=None) if msg.date else None,
-            )
-            if item is not None:
-                staged += 1
+            staged += _stage(db, msg)
         old_validity = state.get("uidvalidity")
         if old_validity and client.uidvalidity and old_validity != client.uidvalidity:
             max_uid = max_seen  # mailbox UIDs were renumbered; start the cursor again

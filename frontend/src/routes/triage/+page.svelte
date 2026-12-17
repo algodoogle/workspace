@@ -75,12 +75,12 @@
 				<span class="label">Last scan</span><span class="num">{status.last_scan_at ?? 'never'}</span>
 				{#if status.last_scan_at}<span class="dim">({status.last_seen} read, {status.last_staged} staged)</span>{/if}
 			{:else if status}
-				<span class="dim">Email isn't configured. Set IMAP_USER and IMAP_PASSWORD (a Gmail app password) on the server.</span>
+				<span class="dim">Email isn't connected. <a href="/settings">Connect Gmail in Settings</a>.</span>
 			{:else}
 				<span class="dim">Inbox status unavailable offline.</span>
 			{/if}
 		</div>
-		<p class="note">Nothing is sent, deleted or marked as read. Scans only run when you press the button.</p>
+		<p class="note">Read-only: nothing is sent, deleted or marked as read. Scans only run when you press the button.</p>
 	</section>
 
 	<div class="label">Waiting for you · {items.length}</div>

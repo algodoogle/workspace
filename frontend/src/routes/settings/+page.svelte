@@ -1,6 +1,50 @@
 <script lang="ts">
 	import KeyButton from '#lib/components/KeyButton.svelte';
+	import { page } from '$app/state';
 	import { ws } from '#lib/store.svelte.ts';
+	import { onMount } from 'svelte';
+
+	let inbox = $state<any>(null);
+	let sys = $state<{ version: string; updater_configured: boolean } | null>(null);
+	let updating = $state(false);
+
+	async function refresh() {
+		[inbox, sys] = await Promise.all([ws.inboxStatus().catch(() => null), ws.systemInfo().catch(() => null)]);
+	}
+	onMount(() => {
+		refresh();
+		const g = page.url.searchParams.get('gmail');
+		if (g === 'connected') ws.notify('Gmail connected (read-only)');
+		if (g === 'error') ws.notify(`Gmail: ${page.url.searchParams.get('msg') ?? 'sign-in failed'}`, 'err');
+	});
+
+	async function disconnect() {
+		if (!confirm('Disconnect Gmail? The app will lose read access until you connect again.')) return;
+		await ws.gmailDisconnect();
+		ws.notify('Gmail disconnected');
+		refresh();
+	}
+
+	async function update() {
+		if (!confirm('Pull the latest version and restart the app? It will be unavailable for a few seconds.')) return;
+		updating = true;
+		try {
+			await ws.systemUpdate();
+			ws.notify('Update started. The page reloads when the app is back.');
+			const before = sys?.version;
+			// Poll until the server answers with a different version (or give up after 3 minutes).
+			for (let i = 0; i < 60; i++) {
+				await new Promise((r) => setTimeout(r, 3000));
+				const now = await ws.systemInfo().catch(() => null);
+				if (now && now.version !== before) return location.reload();
+			}
+			ws.notify('No new version arrived. It may already be up to date.', 'warn');
+		} catch (e: any) {
+			ws.notify(e?.message ?? 'Update failed', 'err');
+		} finally {
+			updating = false;
+		}
+	}
 
 	const origin = typeof location !== 'undefined' ? location.origin : 'http://your-server:8080';
 	const cmd = `claude mcp add --transport http workspace ${origin}/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"`;
@@ -29,10 +73,45 @@
 
 	<section class="enclosure">
 		<header>Email</header>
-		<div class="pad">
+		<div class="pad stack">
+			{#if inbox?.gmail_connected}
+				<div class="row">
+					<span class="ok">●</span><span>Gmail connected: <strong>{inbox.gmail_email}</strong> (read-only)</span>
+					<span class="spacer"></span>
+					<KeyButton size="sm" variant="ghost" onclick={disconnect}>Disconnect</KeyButton>
+				</div>
+			{:else if inbox?.gmail_available}
+				<div class="row">
+					<span class="dim">Gmail isn't connected.</span>
+					<span class="spacer"></span>
+					<KeyButton size="sm" variant="primary" onclick={() => (location.href = '/api/gmail/connect')}>Connect Gmail</KeyButton>
+				</div>
+			{:else if inbox?.provider === 'imap'}
+				<p>Using the IMAP fallback (app password). Set up Gmail OAuth to replace it; see the README.</p>
+			{:else}
+				<p class="dim">Not set up. Create a Google OAuth client and set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET on the server (README, "Email").</p>
+			{/if}
 			<p class="dim">
-				{ws.imapConfigured ? 'Read-only IMAP is configured.' : 'Not configured.'} Set IMAP_USER and IMAP_PASSWORD (a Gmail app password)
-				in the server's environment. The app opens the mailbox read-only and only peeks at messages, so nothing is marked as read.
+				The app asks Google for read-only access (<code>gmail.readonly</code>) and nothing more, so it can't send, delete, label or mark
+				mail as read. Scans run only when you press Refresh. You can revoke access here or in your Google account.
+			</p>
+		</div>
+	</section>
+
+	<section class="enclosure">
+		<header>Version &amp; updates</header>
+		<div class="pad stack">
+			<div class="row">
+				<span class="label">Running</span><span class="num">{sys?.version ?? '…'}</span>
+				<span class="spacer"></span>
+				<KeyButton size="sm" variant="primary" onclick={update} disabled={updating || !sys?.updater_configured}>
+					{updating ? 'Updating…' : 'Update now'}
+				</KeyButton>
+			</div>
+			<p class="dim">
+				{sys?.updater_configured
+					? 'Pulls the latest image built from GitHub and restarts the container. Nothing updates unless you press this.'
+					: 'Remote updates aren\'t set up. Set UPDATER_URL and UPDATER_TOKEN and run the updater container (README, "Updates").'}
 			</p>
 		</div>
 	</section>
@@ -54,7 +133,8 @@
 				<tr><td class="num">N</td><td>Quick capture</td></tr>
 				<tr><td class="num">T</td><td>Today</td></tr>
 				<tr><td class="num">/</td><td>Focus search (where there is one)</td></tr>
-				<tr><td class="num">G P / G T / G I / G J / G R</td><td>Portfolio / Today / Ideas / Jobs / Triage</td></tr>
+				<tr><td class="num">G H / G T / G I / G P / G E</td><td>Home / To-do / Ideas / Projects / Email</td></tr>
+				<tr><td class="num">G J</td><td>Job pipeline</td></tr>
 				<tr><td class="num">G C / G S</td><td>Recurring rules / Settings</td></tr>
 				<tr><td class="num">Ctrl+Enter</td><td>Save in editors</td></tr>
 			</tbody>
@@ -84,6 +164,9 @@
 		white-space: pre-wrap;
 		word-break: break-all;
 		margin: 0;
+	}
+	.ok {
+		color: var(--green);
 	}
 	.keys {
 		width: 100%;

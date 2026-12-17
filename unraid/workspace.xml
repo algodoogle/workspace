@@ -1,26 +1,35 @@
 <?xml version="1.0"?>
-<!-- Unraid Docker template. Build the image on the server first:
-     cd /mnt/user/appdata/workspace-src && docker build -t workspace:latest .
-     Then copy this file to /boot/config/plugins/dockerMan/templates-user/my-workspace.xml
-     and add the container from Docker > Add Container > Template. -->
+<!-- Unraid Docker template (the simple option; docker-compose.yml adds the in-app Update now button).
+     1. Replace OWNER/REPO below with your GitHub repository (lower case).
+     2. If the GitHub package is private, run once in the Unraid terminal:
+          docker login ghcr.io -u <github-user>   (password: a GitHub token with read:packages)
+     3. Copy this file to /boot/config/plugins/dockerMan/templates-user/my-workspace.xml
+        and add the container from Docker > Add Container > Template.
+     To update: Docker tab > "Check for updates" > "apply update" (works remotely from the Unraid web UI). -->
 <Container version="2">
   <Name>workspace</Name>
-  <Repository>workspace:latest</Repository>
+  <Repository>ghcr.io/OWNER/REPO:latest</Repository>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
+  <ExtraParams>--label com.centurylinklabs.watchtower.enable=true</ExtraParams>
   <Overview>Personal life, project, job search and agent workspace. Self-hosted PWA plus an MCP endpoint for Claude Code.</Overview>
   <Category>Productivity:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Icon/>
   <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="HTTP port (UI, API and /mcp)" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
-  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/workspace" Mode="rw" Description="SQLite database (back this folder up)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/workspace</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/cache/appdata/workspace" Mode="rw" Description="SQLite database (back this folder up). Use a cache/pool path, not /mnt/user" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/workspace</Config>
   <Config Name="WORKSPACE_TOKEN" Target="WORKSPACE_TOKEN" Default="" Mode="" Description="Long random token: web login and Bearer token for API/MCP" Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="TIMEZONE" Target="TIMEZONE" Default="Europe/London" Mode="" Description="IANA time zone for due dates and Today" Type="Variable" Display="always" Required="false" Mask="false">Europe/London</Config>
   <Config Name="MCP_DIRECT_WRITES" Target="MCP_DIRECT_WRITES" Default="false" Mode="" Description="true lets Claude's add_task write to boards; false stages everything in Triage" Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="COOKIE_SECURE" Target="COOKIE_SECURE" Default="false" Mode="" Description="true when served over HTTPS" Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
-  <Config Name="IMAP_USER" Target="IMAP_USER" Default="" Mode="" Description="Gmail address (read-only scan)" Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="IMAP_PASSWORD" Target="IMAP_PASSWORD" Default="" Mode="" Description="Gmail app password" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="GMAIL_CLIENT_ID" Target="GMAIL_CLIENT_ID" Default="" Mode="" Description="Google OAuth client ID (read-only Gmail; see README)" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="GMAIL_CLIENT_SECRET" Target="GMAIL_CLIENT_SECRET" Default="" Mode="" Description="Google OAuth client secret" Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="GMAIL_REDIRECT_URI" Target="GMAIL_REDIRECT_URI" Default="" Mode="" Description="Optional: exact redirect URI registered in Google (https://.../api/gmail/callback)" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UPDATER_URL" Target="UPDATER_URL" Default="" Mode="" Description="Optional: Watchtower HTTP API, e.g. http://workspace-updater:8080/v1/update" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UPDATER_TOKEN" Target="UPDATER_TOKEN" Default="" Mode="" Description="Optional: shared token for the updater" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="IMAP_USER" Target="IMAP_USER" Default="" Mode="" Description="Fallback only: Gmail address for IMAP" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="IMAP_PASSWORD" Target="IMAP_PASSWORD" Default="" Mode="" Description="Fallback only: Gmail app password" Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="IMAP_HOST" Target="IMAP_HOST" Default="imap.gmail.com" Mode="" Description="IMAP server" Type="Variable" Display="advanced" Required="false" Mask="false">imap.gmail.com</Config>
   <Config Name="SCAN_MAX_DAYS" Target="SCAN_MAX_DAYS" Default="14" Mode="" Description="How far back a scan looks" Type="Variable" Display="advanced" Required="false" Mask="false">14</Config>
 </Container>

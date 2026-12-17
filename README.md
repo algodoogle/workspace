@@ -9,18 +9,38 @@ A self-hosted personal command center for life tasks, recurring errands, project
 | Backend | Python 3.10+, FastAPI, SQLAlchemy 2, SQLite (WAL), Alembic |
 | Claude Code | MCP server (official Python SDK 2.x) at `/mcp`, Bearer auth |
 | Frontend | SvelteKit 3 / Svelte 5 static PWA (`#lib` imports), IndexedDB cache + offline outbox |
-| Email | Read-only IMAP (Gmail app password), manual scans only |
-| Deploy | One Docker container, one `/data` volume |
+| Email | Read-only Gmail API over OAuth (`gmail.readonly`), manual scans only; IMAP fallback |
+| Deploy | One Docker container + an on-demand updater, one `/data` volume, image built by GitHub Actions |
 
 ## Run it on Unraid / Docker
 
+Every push to `main` builds the image on GitHub ([.github/workflows/docker.yml](.github/workflows/docker.yml)) and publishes it as `ghcr.io/<owner>/<repo>:latest`. Unraid pulls that image, so the server never needs the source code.
+
+**First install on Unraid** (Unraid terminal, or SSH):
+
 ```sh
-cp .env.example .env               # set WORKSPACE_TOKEN (and IMAP_* for email)
-docker compose up -d --build
-# open http://<server>:8080 and log in with the token
+mkdir -p /mnt/cache/appdata/workspace && cd /mnt/cache/appdata/workspace
+# Put docker-compose.yml and .env (from .env.example) here. In .env set:
+#   WORKSPACE_TOKEN, UPDATER_TOKEN (two different long random strings)
+#   WORKSPACE_IMAGE=ghcr.io/<owner>/<repo>:latest   (lower case)
+#   GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET            (see Email below)
+docker login ghcr.io -u <github-user>     # private repo only; password = GitHub token with read:packages
+docker compose pull && docker compose up -d
+# open http://<server>:8080 and log in with WORKSPACE_TOKEN
 ```
 
-On Unraid, copy the repo to the server and run `docker build -t workspace:latest .`. Then either use `docker compose` or add the template in [unraid/workspace.xml](unraid/workspace.xml). Map `/data` to a **cache/pool path** such as `/mnt/cache/appdata/workspace`, not a `/mnt/user/...` share. SQLite's WAL mode wants a real filesystem.
+The compose file maps `./data` to `/data`. Run it from a **cache/pool path** such as `/mnt/cache/appdata/workspace`, not a `/mnt/user/...` share: SQLite's WAL mode wants a real filesystem. The Docker Compose Manager plugin can run the same file from the Unraid web UI. Without compose, use the template in [unraid/workspace.xml](unraid/workspace.xml).
+
+### Updates
+
+- **Update now** (Settings > Version & updates) asks the `updater` container to pull the latest image and restart Workspace. The page reloads itself when the new version is up.
+- The updater is [Watchtower](https://github.com/nicholas-fedor/watchtower) (the maintained fork; the original containrrr project was archived in December 2025) in HTTP API mode:
+  - It never updates on a schedule, only when the app calls it with `UPDATER_TOKEN`.
+  - It only touches containers labelled `com.centurylinklabs.watchtower.enable=true`.
+  - Its port is not published outside the compose network.
+  - It holds the Docker socket; the Workspace container never does.
+- With the Unraid template instead of compose: use the Docker tab's **Check for updates**, which also works remotely through the Unraid web UI.
+- Settings shows the running version (the commit it was built from).
 
 Remote access: put the container behind Tailscale or WireGuard, or a reverse proxy with HTTPS. With HTTPS, set `COOKIE_SECURE=true`.
 
@@ -46,17 +66,34 @@ There are no delete tools. The same data is available over REST: `GET /api/proje
 
 ## Email (read-only)
 
-Turn on 2-step verification for the Gmail account, create an App Password, and set `IMAP_USER` and `IMAP_PASSWORD`. Then press **SCAN INBOX** on the Triage page, or run:
+Gmail is read through the Gmail API with OAuth, using one scope: **`gmail.readonly`**. With that grant Google itself refuses any change, so the app can't send, delete, label or mark mail as read, whatever the code does. You can revoke access at any time from Settings or from your Google account, without changing your password.
+
+**One-time Google setup** (about 10 minutes, free):
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project, for example "Workspace".
+2. **APIs & Services > Library:** enable the **Gmail API**.
+3. **Google Auth Platform > Branding / Audience:** choose *External*, keep it in **Testing**, and add your own Gmail address as a test user.
+4. **Data access:** add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+5. **Clients > Create client > Web application.** Add an authorized redirect URI. Google only accepts `https://…` or `http://localhost…`, for example:
+   - `https://workspace.<your-tailnet>.ts.net/api/gmail/callback` (Tailscale Serve), or your reverse proxy's HTTPS address
+   - `http://localhost:8000/api/gmail/callback` for local development
+6. Put the client ID and secret in `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET`. If you open the app at more than one address, also set `GMAIL_REDIRECT_URI` to the one you registered.
+7. Open the app at that address, go to **Settings > Connect Gmail**, and approve.
+
+While the Google app is in *Testing*, Google expires the refresh token after 7 days, and you press Connect Gmail again. Switching it to *In production* removes that limit. Because `gmail.readonly` is a restricted scope and the app isn't verified, Google then shows an "unverified app" warning on the consent screen, which you can click through for your own account. Check Google's current rules before you switch.
+
+Then press **Refresh** in the home page's Email column, or **SCAN INBOX** on the Email tab, or run:
 
 ```sh
 docker exec workspace python -m app.cli scan-inbox
 ```
 
-The read-only guarantee is enforced in code ([backend/app/mail/imap_reader.py](backend/app/mail/imap_reader.py)):
-- The mailbox is opened with `EXAMINE`.
-- Bodies are fetched with `BODY.PEEK[]`, which never sets the `\Seen` flag.
-- An allow-list refuses STORE, COPY, MOVE, EXPUNGE, APPEND, SELECT and any non-PEEK FETCH.
-- There is no SMTP code.
+How read-only is enforced ([backend/app/mail/gmail_api.py](backend/app/mail/gmail_api.py)):
+- Only `gmail.readonly` is requested. A token that comes back with any broader Gmail scope is refused and not stored.
+- Requests go through an allow-list: GET on the profile, message list and single message only.
+- The sign-in uses a single-use `state` that expires after 10 minutes, plus PKCE.
+- The refresh token lives in `/data/gmail_token.json` and is never returned by the API.
+
+**IMAP fallback:** if Gmail OAuth isn't connected, `IMAP_USER` and `IMAP_PASSWORD` (a Gmail App Password) still work. That path is read-only in code ([imap_reader.py](backend/app/mail/imap_reader.py)): `EXAMINE`, `BODY.PEEK[]` only, and an allow-list that refuses STORE, COPY, MOVE, EXPUNGE, APPEND and SELECT. There is no SMTP code anywhere.
 
 Messages are classified by deterministic rules ([parser.py](backend/app/mail/parser.py)) into interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. Message-ID dedupe means a discarded suggestion is never suggested again.
 

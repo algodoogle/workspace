@@ -21,7 +21,20 @@ class Settings(BaseSettings):
     # When false (default), the MCP add_task tool stages tasks in the Triage Queue instead.
     mcp_direct_writes: bool = False
 
-    # Read-only IMAP (Gmail: imap.gmail.com + an app password).
+    # Read-only Gmail over OAuth (preferred): a Google Cloud OAuth client ("Web application").
+    # The app only ever asks for the gmail.readonly scope. See README "Email".
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    # Optional: the exact redirect URI registered in Google Cloud. Defaults to
+    # <the address you opened the app at>/api/gmail/callback.
+    gmail_redirect_uri: str = ""
+
+    # Container updates: set by the image build, and the optional updater (Watchtower) API.
+    app_version: str = "dev"
+    updater_url: str = ""
+    updater_token: str = ""
+
+    # Fallback: read-only IMAP (Gmail: imap.gmail.com + an app password).
     imap_host: str = "imap.gmail.com"
     imap_port: int = 993
     imap_user: str = ""

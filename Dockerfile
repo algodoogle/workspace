@@ -8,7 +8,10 @@ RUN npm run build
 
 # --- 2. python runtime --------------------------------------------------------------------
 FROM python:3.12-slim
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# Set by the GitHub Actions build (the commit SHA); shown in Settings > Version.
+ARG APP_VERSION=local
+ENV APP_VERSION=${APP_VERSION} \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DATA_DIR=/data \
     FRONTEND_DIR=/app/frontend \

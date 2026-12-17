@@ -545,6 +545,18 @@ class Workspace {
 	inboxStatus(): Promise<any> {
 		return request('GET', '/api/inbox/status');
 	}
+
+	gmailDisconnect(): Promise<any> {
+		return request('POST', '/api/gmail/disconnect');
+	}
+
+	systemInfo(): Promise<{ version: string; updater_configured: boolean }> {
+		return request('GET', '/api/system');
+	}
+
+	systemUpdate(): Promise<{ ok: boolean }> {
+		return request('POST', '/api/system/update');
+	}
 }
 
 export function localDate(d = new Date()): string {

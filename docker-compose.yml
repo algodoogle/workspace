@@ -1,7 +1,15 @@
+# Workspace + an on-demand updater.
+#
+# Unraid (Docker Compose Manager plugin, or `docker compose` in the terminal):
+#   1. Set WORKSPACE_IMAGE=ghcr.io/<your-github-user>/<repo>:latest and UPDATER_TOKEN in .env.
+#   2. docker compose pull && docker compose up -d
+# After that, Settings > Update now pulls the newest image and restarts the app.
+#
+# Local build instead of GitHub: leave WORKSPACE_IMAGE unset and run `docker compose up -d --build`.
 services:
   workspace:
     build: .
-    image: workspace:latest
+    image: ${WORKSPACE_IMAGE:-workspace:latest}
     container_name: workspace
     restart: unless-stopped
     ports:
@@ -9,6 +17,27 @@ services:
     env_file: .env
     environment:
       DATA_DIR: /data
+      UPDATER_URL: http://updater:8080/v1/update
+    labels:
+      # Only containers with this label are ever touched by the updater.
+      com.centurylinklabs.watchtower.enable: "true"
     volumes:
       # On Unraid map a cache/pool path, e.g. /mnt/cache/appdata/workspace:/data (not /mnt/user, see README)
       - ./data:/data
+
+  # Watchtower (maintained fork) in HTTP API mode: it does nothing on its own and only updates
+  # when the app calls it with UPDATER_TOKEN. Its port is not published outside this network.
+  # Only this container gets the Docker socket; the app never does.
+  updater:
+    image: nickfedor/watchtower:latest
+    container_name: workspace-updater
+    restart: unless-stopped
+    environment:
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: ${UPDATER_TOKEN:?set UPDATER_TOKEN in .env}
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Needed only if the GitHub package is private: run `docker login ghcr.io` on the host first.
+      - ${DOCKER_CONFIG_FILE:-/root/.docker/config.json}:/config.json:ro

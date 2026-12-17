@@ -2,6 +2,7 @@ import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from sse_starlette.sse import EventSourceResponse
 
@@ -44,7 +45,13 @@ def logout(response: Response) -> dict[str, bool]:
 @api.get("/auth/me")
 def me() -> dict[str, Any]:
     st = get_settings()
-    return {"ok": True, "imap_configured": st.imap_configured, "mcp_direct_writes": st.mcp_direct_writes}
+    from ..mail import gmail_api
+
+    return {
+        "ok": True,
+        "imap_configured": st.imap_configured or gmail_api.connected(),
+        "mcp_direct_writes": st.mcp_direct_writes,
+    }
 
 
 # --- entity CRUD --------------------------------------------------------------------
@@ -235,6 +242,82 @@ def inbox_scan(db: Session = Depends(get_db)) -> dict[str, Any]:
         return scan_inbox(db)
     except ScanError as e:
         raise HTTPException(400, str(e)) from e
+
+
+# --- Gmail OAuth (read-only scope) ------------------------------------------------------------
+def _redirect_uri(request: Request) -> str:
+    st = get_settings()
+    return st.gmail_redirect_uri or str(request.base_url).rstrip("/") + "/api/gmail/callback"
+
+
+@api.get("/gmail/connect")
+def gmail_connect(request: Request) -> RedirectResponse:
+    """Start the Google sign-in. Opened by the Connect Gmail button (needs the login cookie)."""
+    from ..mail import gmail_api
+
+    try:
+        return RedirectResponse(gmail_api.authorization_url(_redirect_uri(request)), status_code=303)
+    except gmail_api.GmailError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@public.get("/gmail/callback")
+def gmail_callback(state: str = "", code: str = "", error: str = "") -> RedirectResponse:
+    """Google redirects here. Public because the strict login cookie isn't sent on a
+    cross-site redirect; it is protected by the single-use state and PKCE instead."""
+    from urllib.parse import quote
+
+    from ..mail import gmail_api
+
+    if error or not code:
+        return RedirectResponse(f"/settings?gmail=error&msg={quote(error or 'cancelled')}", status_code=303)
+    try:
+        gmail_api.finish_authorization(state, code)
+    except gmail_api.GmailError as e:
+        return RedirectResponse(f"/settings?gmail=error&msg={quote(str(e))}", status_code=303)
+    return RedirectResponse("/settings?gmail=connected", status_code=303)
+
+
+@api.post("/gmail/disconnect")
+def gmail_disconnect() -> dict[str, bool]:
+    from ..mail import gmail_api
+
+    gmail_api.disconnect()
+    return {"ok": True}
+
+
+# --- system: version and on-demand container update -----------------------------------------
+@api.get("/system")
+def system_info() -> dict[str, Any]:
+    st = get_settings()
+    return {"version": st.app_version, "updater_configured": bool(st.updater_url and st.updater_token)}
+
+
+@api.post("/system/update", status_code=202)
+def system_update() -> dict[str, Any]:
+    """Ask the updater (Watchtower in HTTP API mode) to pull the latest image and restart.
+    The app itself never gets Docker access; it only calls the updater with its token."""
+    import urllib.error
+    import urllib.request
+
+    st = get_settings()
+    if not (st.updater_url and st.updater_token):
+        raise HTTPException(400, "Updates aren't set up. Set UPDATER_URL and UPDATER_TOKEN (see README).")
+    import http.client
+
+    req = urllib.request.Request(st.updater_url, method="GET", headers={"Authorization": f"Bearer {st.updater_token}"})
+    still_running = (TimeoutError, ConnectionResetError, http.client.RemoteDisconnected)
+    try:
+        # Watchtower answers when the pull is done; the restart may cut this request off.
+        urllib.request.urlopen(req, timeout=8).close()
+    except urllib.error.HTTPError as e:
+        raise HTTPException(502, f"Updater refused the request ({e.code})") from e
+    except urllib.error.URLError as e:
+        if not isinstance(e.reason, still_running):
+            raise HTTPException(502, f"Can't reach the updater at {st.updater_url}: {e.reason}") from e
+    except still_running:
+        pass  # still pulling, or this container is already restarting
+    return {"ok": True, "version": st.app_version}
 
 
 # --- realtime -------------------------------------------------------------------------------

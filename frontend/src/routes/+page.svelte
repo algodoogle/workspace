@@ -138,7 +138,7 @@
 			{#if inbox?.configured}
 				Last checked <span class="num">{inbox.last_scan_at?.slice(0, 16).replace('T', ' ') ?? 'never'}</span>
 			{:else if inbox}
-				Email isn't set up. Set IMAP_USER and IMAP_PASSWORD on the server.
+				Email isn't connected. <a href="/settings" class="setup">Connect Gmail in Settings</a>.
 			{:else}
 				Inbox status unavailable offline.
 			{/if}
@@ -235,6 +235,9 @@
 	}
 	.link {
 		display: block;
+	}
+	.setup {
+		color: var(--orange);
 	}
 	.link:hover {
 		color: var(--orange);
