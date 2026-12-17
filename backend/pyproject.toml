@@ -12,6 +12,7 @@ dependencies = [
   "mcp>=2.3,<3",
   "sse-starlette>=2.1",
   "tzdata",
+  "anthropic>=1.17,<2",
 ]
 
 [project.optional-dependencies]

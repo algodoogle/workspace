@@ -276,7 +276,7 @@ class GmailReader:
             if internal <= after_ms:
                 continue
             raw = base64.urlsafe_b64decode(m["raw"] + "=" * (-len(m["raw"]) % 4))
-            yield parse_raw(internal, raw)
+            yield parse_raw(internal, raw, unread=unread_only or "UNREAD" in m.get("labelIds", []))
 
     def logout(self) -> None:  # same shape as the IMAP client
         self._access = None

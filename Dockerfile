@@ -22,7 +22,8 @@ WORKDIR /app
 COPY backend/pyproject.toml ./
 RUN pip install --no-cache-dir \
       "fastapi>=0.115" "uvicorn[standard]>=0.30" "sqlalchemy>=2.0" "alembic>=1.13" \
-      "pydantic-settings>=2.4" "mcp>=2.3,<3" "sse-starlette>=2.1" tzdata
+      "pydantic-settings>=2.4" "mcp>=2.3,<3" "sse-starlette>=2.1" tzdata \
+      "anthropic>=1.17,<2"
 
 COPY backend/app ./app
 COPY backend/alembic ./alembic

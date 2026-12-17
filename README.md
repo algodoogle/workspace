@@ -95,7 +95,9 @@ How read-only is enforced ([backend/app/mail/gmail_api.py](backend/app/mail/gmai
 
 **IMAP fallback:** if Gmail OAuth isn't connected, `IMAP_USER` and `IMAP_PASSWORD` (a Gmail App Password) still work. That path is read-only in code ([imap_reader.py](backend/app/mail/imap_reader.py)): `EXAMINE`, `BODY.PEEK[]` only, and an allow-list that refuses STORE, COPY, MOVE, EXPUNGE, APPEND and SELECT. There is no SMTP code anywhere.
 
-Messages are classified by deterministic rules ([parser.py](backend/app/mail/parser.py)) into interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. Message-ID dedupe means a discarded suggestion is never suggested again.
+**Every unread email is treated as a potential task.** With `ANTHROPIC_API_KEY` set, each check sends every new unread email to Claude ([claude_review.py](backend/app/mail/claude_review.py)), which suggests one task: for a job alert from Indeed, Totaljobs and the like, a "Review 5 job alerts" task listing each role with its link; for a bill, "Pay … by …"; and so on. The suggestion appears in the Email feed, where you **Add** or **Discard** it; nothing is added by itself. The email text goes to the Claude API, and the calls are billed to that key. `CLAUDE_MODEL` picks the model (default `claude-opus-5-5`); `CLAUDE_EMAIL_REVIEW=false` turns the review off.
+
+Without a key, or if a Claude call fails, deterministic rules ([parser.py](backend/app/mail/parser.py)) classify the email: job alerts, interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. An unread email no rule matches still gets a plain "Check email: …" suggestion. Read emails only go through the rules. Message-ID dedupe means a discarded suggestion is never suggested again, and an email is only sent to Claude once.
 
 ## Develop
 

@@ -14,6 +14,7 @@ TOKEN = "test-token"
 os.environ["WORKSPACE_TOKEN"] = TOKEN
 os.environ["FRONTEND_DIR"] = str(ROOT / "nonexistent-frontend")
 os.environ["TIMEZONE"] = "Europe/London"
+os.environ["ANTHROPIC_API_KEY"] = ""  # never call the real Claude API from tests
 
 
 @pytest.fixture()

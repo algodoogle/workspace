@@ -26,8 +26,9 @@ def gmail_env(monkeypatch, tmp_path):
 class FakeGoogle:
     """Answers token, profile, list and get. Records every request."""
 
-    def __init__(self, messages: dict[str, tuple[int, bytes]], scope: str = READONLY):
-        self.messages = messages  # id -> (internalDate ms, raw rfc822)
+    def __init__(self, messages: dict[str, tuple[int, bytes]], scope: str = READONLY, unread: set[str] = frozenset()):
+        self.messages = messages
+        self.unread = unread  # id -> (internalDate ms, raw rfc822)
         self.scope = scope
         self.calls: list[tuple[str, str]] = []
         self.queries: list[str] = []
@@ -53,7 +54,8 @@ class FakeGoogle:
             return 200, json.dumps({"messages": [{"id": i} for i in sorted(self.messages, reverse=True)]}).encode()
         mid = u.path.rsplit("/", 1)[1]
         internal, raw = self.messages[mid]
-        return 200, json.dumps({"id": mid, "internalDate": str(internal), "raw": base64.urlsafe_b64encode(raw).decode()}).encode()
+        labels = ["INBOX"] + (["UNREAD"] if mid in self.unread else [])
+        return 200, json.dumps({"id": mid, "labelIds": labels, "internalDate": str(internal), "raw": base64.urlsafe_b64encode(raw).decode()}).encode()
 
 
 def _connect(fake):
@@ -136,3 +138,16 @@ def test_disconnect_revokes_and_deletes(gmail_env):
 def test_system_update_needs_config(client):
     assert client.get("/api/system").json()["updater_configured"] is False
     assert client.post("/api/system/update").status_code == 400
+
+
+def test_gmail_unread_label_makes_every_unread_email_a_suggestion(gmail_env, session):
+    from app.mail.scan import scan_gmail
+    from app.models import TriageItem
+
+    msgs = {
+        "c1": (1_797_000_000_000, raw_email("Your weekly newsletter", "Nothing much. Unsubscribe", msgid="<u@x>")),
+        "c2": (1_797_000_100_000, raw_email("Another newsletter", "Already read. Unsubscribe", msgid="<v@x>")),
+    }
+    res = scan_gmail(session, gmail_api.GmailReader({"refresh_token": "rt"}, FakeGoogle(msgs, unread={"c1"})))
+    assert res["scanned"] == 2 and res["staged"] == 1
+    assert session.query(TriageItem).one().source_ref == "<u@x>"

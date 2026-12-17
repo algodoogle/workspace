@@ -10,8 +10,9 @@ from app.mail.parser import classify
 class FakeIMAP:
     """Records every call so tests can prove nothing but reads happen."""
 
-    def __init__(self, messages: dict[int, bytes]):
+    def __init__(self, messages: dict[int, bytes], seen: set[int] | None = None):
         self.messages = messages
+        self.seen = set(messages) if seen is None else seen  # read by default
         self.calls: list[tuple] = []
         self.untagged_responses = {}
 
@@ -27,10 +28,12 @@ class FakeIMAP:
     def uid(self, command, *args):
         self.calls.append(("uid", command, *args))
         if command == "SEARCH":
-            return "OK", [" ".join(str(u) for u in self.messages).encode()]
+            uids = [u for u in self.messages if "UNSEEN" not in args or u not in self.seen]
+            return "OK", [" ".join(str(u) for u in uids).encode()]
         if command == "FETCH":
             uid = int(args[0])
-            return "OK", [(f"{uid} (UID {uid} BODY[] {{n}}".encode(), self.messages[uid]), b")"]
+            flags = "\\Seen" if uid in self.seen else ""
+            return "OK", [(f"{uid} (UID {uid} FLAGS ({flags}) BODY[] {{n}}".encode(), self.messages[uid]), b")"]
         raise AssertionError(f"unexpected uid command {command}")
 
     def store(self, *a):
@@ -111,7 +114,7 @@ def test_unread_recheck_searches_unseen_and_keeps_cursor(session):
     from app.mail.scan import _state, scan_inbox
     from app.models import TriageItem
 
-    fake = FakeIMAP({5: raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<5@x>")})
+    fake = FakeIMAP({5: raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<5@x>")}, seen=set())
     scan_inbox(session, client=ReadOnlyIMAP(fake))
     cursor = _state(session)["last_uid"]
     session.query(TriageItem).delete()  # pretend the item was never staged
@@ -140,3 +143,104 @@ def test_classifier_rules():
     appt = classify(_msg("Appointment confirmation", "Your appointment is on 5 January at 09:30"))
     assert appt.payload["tags"] == ["appointment"] and appt.payload["due_at"] == "2027-01-05T09:30:00"
     assert classify(_msg("Hello", "Just saying hi")) is None
+
+
+def test_unread_emails_are_always_suggested_without_claude(session):
+    """No API key: unread mail still lands in the feed (rules first, then a plain fallback)."""
+    from app.mail.scan import scan_inbox
+    from app.models import TriageItem
+
+    fake = FakeIMAP({
+        1: raw_email("5 new jobs for Data Analyst in London", "Data Analyst - Acme - London\nUnsubscribe",
+                     sender="Indeed <alert@indeed.com>", msgid="<j1@x>"),
+        2: raw_email("Jobs you might like", "Backend Developer at Initech\nUnsubscribe",
+                     sender="Totaljobs <jobs@totaljobs.com>", msgid="<j2@x>"),
+        3: raw_email("Weekly digest", "Some news. Unsubscribe here", sender="news@site.com", msgid="<n@x>"),
+        4: raw_email("Old digest", "Already read. Unsubscribe", sender="news@site.com", msgid="<r@x>"),
+    }, seen={4})
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake))
+    assert res["scanned"] == 4 and res["staged"] == 3 and res["claude_reviewed"] == 0
+    items = {i.source_ref: i for i in session.query(TriageItem).all()}
+    assert items["<j1@x>"].proposed_type == "job_task" and items["<j2@x>"].proposed_type == "job_task"
+    assert items["<n@x>"].payload["title"] == "Check email: Weekly digest"
+    assert "<r@x>" not in items  # read and no rule matched
+    # FLAGS are peeked alongside the body; nothing marks mail read.
+    assert all("PEEK" in c[3] for c in fake.calls if c[:2] == ("uid", "FETCH"))
+
+
+class FakeClaude:
+    """Stands in for anthropic.Anthropic(): messages.parse returns a fixed suggestion."""
+
+    def __init__(self, fail_on: str = ""):
+        self.fail_on = fail_on
+        self.prompts: list[str] = []
+        self.messages = self
+
+    def parse(self, *, model, max_tokens, system, output_config, messages, output_format):
+        import anthropic
+        import httpx2
+
+        prompt = messages[0]["content"]
+        self.prompts.append(prompt)
+        if self.fail_on and self.fail_on in prompt:
+            req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+            raise anthropic.AuthenticationError("bad key", response=httpx2.Response(401, request=req), body=None)
+        out = output_format(
+            type="job_task", title="Review 2 Indeed job alerts: Data Analyst at Acme, BI Analyst at Initech",
+            role="", description_md="- Data Analyst, Acme\n- BI Analyst, Initech", priority="high",
+            due_at="2026-12-20", url="https://indeed.com/j/1", tags=["Job", "alert"],
+            reason="Indeed job alert, 2 roles", actionable=True,
+        )
+
+        class R:
+            stop_reason = "end_turn"
+            parsed_output = out
+        return R()
+
+
+@pytest.fixture()
+def claude_on(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_claude_reviews_each_unread_email(session, claude_on):
+    from app.mail.scan import scan_inbox
+    from app.models import TriageItem
+
+    fake = FakeIMAP({
+        1: raw_email("2 new jobs for you", "Data Analyst at Acme...", sender="alert@indeed.com", msgid="<c1@x>"),
+        2: raw_email("Hello", "Read already", msgid="<c2@x>"),
+    }, seen={2})
+    claude = FakeClaude()
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake), claude_client=claude)
+    assert res["claude_reviewed"] == 1 and res["staged"] == 1
+    assert len(claude.prompts) == 1 and "<email>" in claude.prompts[0] and "2 new jobs for you" in claude.prompts[0]
+    item = session.query(TriageItem).one()
+    assert item.proposed_type == "job_task" and item.reason.startswith("Claude:")
+    assert item.payload["title"].startswith("Review 2 Indeed job alerts")
+    assert item.payload["due_at"] == "2026-12-20T00:00:00" and item.payload["tags"] == ["job", "alert"]
+
+    # Already staged: a recheck does not pay for a second review.
+    scan_inbox(session, client=ReadOnlyIMAP(fake), unread=True, claude_client=claude)
+    assert len(claude.prompts) == 1
+
+
+def test_claude_failure_falls_back_to_rules(session, claude_on):
+    from app.mail.scan import scan_inbox
+    from app.models import TriageItem
+
+    fake = FakeIMAP({1: raw_email("Rent payment due", "Your rent of 900 is due on 1 January 2027", msgid="<f@x>")}, seen=set())
+    res = scan_inbox(session, client=ReadOnlyIMAP(fake), claude_client=FakeClaude(fail_on="Rent"))
+    assert res["staged"] == 1 and res["claude_failed"] == 1 and "API key" in res["claude_error"]
+    assert session.query(TriageItem).one().payload["title"].startswith("Pay:")
+
+
+def test_classifier_catches_job_alerts():
+    p = classify(_msg("New jobs matching Python Developer", "Python Developer - Acme\nUnsubscribe",
+                      sender="Totaljobs <alerts@totaljobs.com>"))
+    assert p is not None and p.proposed_type == "job_task" and "alert" in p.payload["tags"]

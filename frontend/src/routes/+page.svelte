@@ -46,7 +46,9 @@
 		scanning = unread ? 'unread' : 'new';
 		try {
 			const res = await ws.scanInbox(unread);
-			ws.notify(`Checked ${res.scanned} ${unread ? 'unread ' : ''}email(s), ${res.staged} new`);
+			const byClaude = res.claude_reviewed ? `, ${res.claude_reviewed} reviewed by Claude` : '';
+			ws.notify(`Checked ${res.scanned} ${unread ? 'unread ' : ''}email(s), ${res.staged} new${byClaude}`);
+			if (res.claude_failed) ws.notify(`Claude couldn't review ${res.claude_failed} email(s): ${res.claude_error}. Used the built-in rules instead.`, 'warn');
 			inbox = await ws.inboxStatus();
 		} catch (e: any) {
 			ws.notify(e?.message ?? 'Check failed', 'err');
@@ -140,6 +142,7 @@
 		<p class="status">
 			{#if inbox?.configured}
 				Last checked <span class="num">{inbox.last_scan_at?.slice(0, 16).replace('T', ' ') ?? 'never'}</span>
+				· {inbox.claude_review ? 'Claude reviews unread mail' : 'Rules only (no Claude API key)'}
 			{:else if inbox}
 				Email isn't connected. <a href="/settings" class="setup">Connect Gmail in Settings</a>.
 			{:else}

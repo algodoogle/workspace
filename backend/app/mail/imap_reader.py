@@ -103,6 +103,7 @@ class Message:
     sender: str
     date: datetime | None
     text: str
+    unread: bool = False
 
 
 def _body_text(msg: EmailMessage) -> str:
@@ -123,7 +124,7 @@ def _body_text(msg: EmailMessage) -> str:
     return re.sub(r"[ \t]+", " ", content).strip()
 
 
-def parse_raw(uid: int, raw: bytes) -> Message:
+def parse_raw(uid: int, raw: bytes, unread: bool = False) -> Message:
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     try:
         dt = parsedate_to_datetime(msg["Date"]) if msg["Date"] else None
@@ -136,6 +137,7 @@ def parse_raw(uid: int, raw: bytes) -> Message:
         sender=str(msg["From"] or ""),
         date=dt,
         text=_body_text(msg)[:20000],
+        unread=unread,
     )
 
 
@@ -160,12 +162,17 @@ def fetch_messages(
         return
     uids = [int(u) for u in data[0].split() if int(u) > after_uid]
     for uid in uids[-limit:]:
-        typ, parts = client.uid_fetch(str(uid), "(BODY.PEEK[])")
+        typ, parts = client.uid_fetch(str(uid), "(FLAGS BODY.PEEK[])")
         if typ != "OK":
             continue
+        # FLAGS can come before or after the body literal, so look in every non-body piece.
+        meta = " ".join(
+            (p[0] if isinstance(p, tuple) else p).decode(errors="replace")
+            for p in parts if isinstance(p if not isinstance(p, tuple) else p[0], (bytes, bytearray))
+        )
         for part in parts:
             if isinstance(part, tuple) and len(part) >= 2 and isinstance(part[1], (bytes, bytearray)):
-                yield parse_raw(uid, bytes(part[1]))
+                yield parse_raw(uid, bytes(part[1]), unread=unread_only or "\\Seen" not in meta)
                 break
 
 

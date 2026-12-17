@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     # <the address you opened the app at>/api/gmail/callback.
     gmail_redirect_uri: str = ""
 
+    # Claude reviews every unread email during a scan and suggests a task for the email feed.
+    # Needs an Anthropic API key; without one, the rule-based classifier is used instead.
+    anthropic_api_key: str = ""
+    claude_model: str = "claude-opus-5-5"
+    claude_email_review: bool = True
+
     # Container updates: set by the image build, and the optional updater (Watchtower) API.
     app_version: str = "dev"
     updater_url: str = ""

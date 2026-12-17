@@ -39,6 +39,10 @@ BILL = _rx(r"rent", r"invoice", r"bill (?:is )?(?:due|ready|available)", r"payme
            r"direct debit", r"statement is (?:ready|available)", r"council tax", r"amount due")
 ACTION = _rx(r"action required", r"please (?:review|respond|confirm|complete)", r"deadline",
              r"pull request", r"review requested", r"assigned to you", r"failed", r"build (?:failed|broken)")
+JOB_ALERT = _rx(r"job alerts?", r"new jobs?", r"jobs? for you", r"recommended jobs?", r"matching jobs?",
+                r"jobs? (?:you|that) (?:may|might) (?:like|be interested)", r"new roles?", r"jobs? matching")
+JOB_BOARDS = re.compile(r"indeed|totaljobs|reed\.co|linkedin|cv-?library|glassdoor|monster|adzuna|jobsite|cwjobs|"
+                        r"otta|welcometothejungle|guardianjobs|escapethecity", re.I)
 NEWSLETTER = _rx(r"unsubscribe", r"view (?:this email )?in (?:your )?browser", r"newsletter")
 
 URL = re.compile(r"https?://[^\s<>\"')\]]+")
@@ -147,6 +151,11 @@ def classify(msg: Message) -> Proposal | None:
              "url": url, "notes_md": f"Confirmation from {msg.sender}", "tags": ["job"]},
             "Application confirmation",
         )
+    board = JOB_BOARDS.search(msg.sender) or JOB_BOARDS.search(head)
+    if board and JOB_ALERT.search(head):
+        board = board.group(0)
+        return task(f"Review job alert: {subject or board}", "job", f"Job alert ({board.capitalize()})",
+                    ["job", "alert"], "normal")
     if RECRUITER.search(head) and not is_newsletter:
         return task(f"Reply to recruiter: {sender_name}", "job", "Recruiter outreach", ["job", "recruiter"], "high")
     if APPOINTMENT.search(head) and not is_newsletter:
@@ -157,3 +166,22 @@ def classify(msg: Message) -> Proposal | None:
     if ACTION.search(head) and not is_newsletter:
         return task(f"Action: {subject or sender_name}", "life", "Action item", ["action"], "normal", when)
     return None
+
+
+def fallback(msg: Message) -> Proposal:
+    """For an unread email no rule matched: still suggest something the user can add or discard."""
+    sender_name = parseaddr(msg.sender)[0] or parseaddr(msg.sender)[1] or "unknown sender"
+    urls = URL.findall(msg.text)
+    return Proposal(
+        "life_task",
+        {
+            "title": f"Check email: {msg.subject.strip() or sender_name}"[:300],
+            "description_md": f"From: {msg.sender}\nSubject: {msg.subject}\n\n> " + msg.text[:800].replace("\n", "\n> "),
+            "domain": "life",
+            "priority": "low",
+            "tags": ["email"],
+            "due_at": None,
+            "url": urls[0] if urls else "",
+        },
+        "Unread email",
+    )
