@@ -24,6 +24,10 @@ export interface Project extends Row {
 	tags: string[];
 	url: string;
 	position: number;
+	/** "owner/name", or "" when the project has no repository */
+	github_repo: string;
+	/** Add new open issues when the project page is opened. */
+	github_sync: boolean;
 }
 
 export interface Column extends Row {
@@ -51,6 +55,8 @@ export interface Task extends Row {
 	completed_at: string | null;
 	/** Tick-box subtasks. Ticking the last one moves a board card to Done. */
 	checklist: ChecklistItem[];
+	/** The GitHub issue this card came from: "owner/name#12". Set by the server. */
+	github_ref?: string | null;
 }
 
 export interface ChecklistItem {
@@ -122,6 +128,22 @@ export interface Entities {
 }
 export type EntityName = keyof Entities;
 export const ENTITY_NAMES: EntityName[] = ['projects', 'columns', 'tasks', 'jobs', 'recurring', 'ideas', 'triage'];
+
+/** A soft-deleted row, as listed by /api/deleted. */
+export interface DeletedItem {
+	entity: EntityName;
+	id: number;
+	title: string;
+	project: string | null;
+	deleted_at: string;
+}
+
+export interface SearchResults {
+	projects: Project[];
+	tasks: Task[];
+	jobs: Job[];
+	ideas: Idea[];
+}
 
 /** A queued write. Replayed in order when online. */
 export interface OutboxOp {

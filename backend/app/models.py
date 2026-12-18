@@ -50,6 +50,8 @@ class Project(Versioned, Base):
     tags: Mapped[list[str]] = mapped_column(JSON, default=list)
     url: Mapped[str] = mapped_column(String(500), default="")
     position: Mapped[float] = mapped_column(default=0)
+    github_repo: Mapped[str] = mapped_column(String(200), default="")  # "owner/name", or "" for none
+    github_sync: Mapped[bool] = mapped_column(Boolean, default=True)  # add new issues when the page is opened
 
 
 class BoardColumn(Versioned, Base):
@@ -111,6 +113,8 @@ class Task(Versioned, Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime)
     # Tick-box subtasks: [{"text": str, "done": bool}, ...]
     checklist: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # The GitHub issue this card came from: "owner/name#12" (lower case)
+    github_ref: Mapped[str | None] = mapped_column(String(220), index=True)
 
 
 class Idea(Versioned, Base):

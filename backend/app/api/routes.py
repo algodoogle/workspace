@@ -12,8 +12,8 @@ from ..config import get_settings
 from ..db import get_db
 from ..events import broadcaster
 from ..models import BoardColumn, Idea, Job, Project, RecurringRule, Task, TriageItem
-from ..services import items, promote, recurrence, tags, triage, views
-from ..services.common import check_version, get_live
+from ..services import github, items, promote, recurrence, tags, trash, triage, views
+from ..services.common import apply_fields, check_version, get_live
 from .crud import crud_router
 
 public = APIRouter(prefix="/api")
@@ -74,11 +74,24 @@ def _recurring_update(db: Session, rule: RecurringRule, data: dict[str, Any]) ->
     return rule
 
 
+def _clean_repo(data: dict[str, Any]) -> dict[str, Any]:
+    if "github_repo" in data:
+        link = (data["github_repo"] or "").strip()
+        data["github_repo"] = github.parse_repo(link) if link else ""
+    return data
+
+
+def _project_update(db: Session, project: Project, data: dict[str, Any]) -> Project:
+    apply_fields(project, _clean_repo(data))
+    db.flush()
+    return project
+
+
 api.include_router(
     crud_router(
         "/projects", Project, s.ProjectCreate, s.ProjectUpdate,
         filters=("status",), order_by=(Project.position,),
-        creator=lambda db, d: items.create_project(db, d),
+        creator=lambda db, d: items.create_project(db, _clean_repo(d)), updater=_project_update,
     )
 )
 api.include_router(
@@ -135,9 +148,39 @@ def do_search(q: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     return views.search(db, q)
 
 
+@api.get("/deleted")
+def get_deleted(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
+    """Recently deleted rows. POST /api/<entity>/<id>/restore brings one back."""
+    return trash.list_deleted(db)
+
+
 @api.get("/sync")
 def sync(since: int = 0, db: Session = Depends(get_db)) -> dict[str, Any]:
     return views.sync_since(db, since)
+
+
+# --- GitHub (read-only, on demand) ----------------------------------------------------------
+@api.post("/github/import", status_code=201)
+def github_import(body: s.GithubImport, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Make a project from a repository: README as its About page, open issues as TODO cards."""
+    try:
+        project, added = github.import_project(db, body.repo, body.name)
+    except github.GitHubError as e:
+        raise HTTPException(502, str(e)) from e
+    db.commit()
+    return {"project": views.dump(project), "added": added}
+
+
+@api.post("/projects/{project_id}/github/sync")
+def github_sync(project_id: int, auto: bool = False, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Add open issues that have no card yet. ?auto=true (opening the page) respects the
+    project's setting and skips if it ran in the last few minutes."""
+    try:
+        result = github.sync_project(db, get_live(db, Project, project_id), auto=auto)
+    except github.GitHubError as e:
+        raise HTTPException(502, str(e)) from e
+    db.commit()
+    return result
 
 
 # --- actions -----------------------------------------------------------------------------

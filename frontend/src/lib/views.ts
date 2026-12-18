@@ -218,3 +218,12 @@ export function tagSuggestions(value: string, known: string[]): string[] {
 	const have = new Set(words.filter(Boolean));
 	return known.filter((t) => !have.has(t) && t !== typing && t.startsWith(typing));
 }
+
+/** "owner/name" from a GitHub link, or null if it isn't one. The server checks again. */
+export function parseGithubRepo(link: string): string | null {
+	const m = link
+		.trim()
+		.match(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])?([a-z0-9][a-z0-9-]{0,38})\/([a-z0-9._-]{1,100})(?:[/?#].*)?$/i);
+	const name = m?.[2].replace(/\.git$/i, '');
+	return m && name && name !== '.' && name !== '..' ? `${m[1]}/${name}` : null;
+}

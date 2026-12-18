@@ -3,24 +3,70 @@
 	import TaskEditor from '#lib/components/TaskEditor.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
 	import { ws } from '#lib/store.svelte.ts';
-	import type { Task } from '#lib/types.ts';
+	import type { SearchResults, Task } from '#lib/types.ts';
 
 	let editing = $state<Task | null>(null);
-	const q = $derived((page.url.searchParams.get('q') ?? '').trim().toLowerCase());
-	const has = (...fields: (string | null | undefined)[]) => fields.some((f) => f?.toLowerCase().includes(q));
-	const tagHit = (tags: string[]) => q.startsWith('#') && tags.includes(q.slice(1));
+	const q = $derived((page.url.searchParams.get('q') ?? '').trim());
 
-	const projects = $derived(q ? Object.values(ws.data.projects).filter((p) => has(p.name, p.description_md, p.next_action) || tagHit(p.tags)) : []);
-	const tasks = $derived(q ? Object.values(ws.data.tasks).filter((t) => has(t.title, t.description_md) || tagHit(t.tags)).slice(0, 100) : []);
-	const jobs = $derived(q ? Object.values(ws.data.jobs).filter((j) => has(j.company, j.role, j.notes_md, j.next_action)) : []);
-	const ideas = $derived(q ? Object.values(ws.data.ideas).filter((i) => has(i.body_md) || tagHit(i.tags)) : []);
+	let found = $state<SearchResults | null>(null);
+	let local = $state(false);
+	let latest = 0;
+
+	// Ask the server, again after each sync so edits show up. Offline, search this device's copy.
+	$effect(() => {
+		const query = q;
+		void ws.rev;
+		const run = ++latest;
+		if (!query) {
+			found = null;
+			return;
+		}
+		const timer = setTimeout(async () => {
+			let res: SearchResults;
+			let offline = false;
+			try {
+				res = await ws.search(query);
+			} catch {
+				res = searchLocal(query.toLowerCase());
+				offline = true;
+			}
+			if (run === latest) [found, local] = [res, offline];
+		}, 150);
+		return () => clearTimeout(timer);
+	});
+
+	function searchLocal(s: string): SearchResults {
+		const tag = /^#\S+$/.test(s) ? s.slice(1) : '';
+		const hit = (tags: string[], ...fields: (string | null | undefined)[]) =>
+			tag ? tags.some((t) => t.toLowerCase() === tag) : fields.some((f) => f?.toLowerCase().includes(s));
+		return {
+			projects: Object.values(ws.data.projects).filter((p) => hit(p.tags, p.name, p.description_md, p.next_action)).slice(0, LIMIT),
+			tasks: Object.values(ws.data.tasks).filter((t) => hit(t.tags, t.title, t.description_md)).slice(0, LIMIT),
+			jobs: Object.values(ws.data.jobs).filter((j) => hit(j.tags, j.company, j.role, j.notes_md, j.next_action)).slice(0, LIMIT),
+			ideas: Object.values(ws.data.ideas).filter((i) => hit(i.tags, i.body_md)).slice(0, LIMIT)
+		};
+	}
+
+	const LIMIT = 50; // per kind, same as the server
+	const projects = $derived(found?.projects ?? []);
+	// Use the live row where there is one, so ticking a result updates it at once.
+	const tasks = $derived((found?.tasks ?? []).map((t) => ws.data.tasks[t.id] ?? t));
+	const jobs = $derived(found?.jobs ?? []);
+	const ideas = $derived(found?.ideas ?? []);
+	const capped = $derived([projects, tasks, jobs, ideas].some((l) => l.length >= LIMIT));
 </script>
 
 <div class="results">
 	{#if !q}
 		<p class="dim">Type to search tasks, projects, jobs and ideas. Use #tag for an exact tag.</p>
 	{:else}
-		<div class="label">{projects.length + tasks.length + jobs.length + ideas.length} results for "{q}"</div>
+		<div class="label">
+			{#if found}
+				{projects.length + tasks.length + jobs.length + ideas.length} results for "{q}"{capped ? ` · first ${LIMIT} of each kind` : ''}{local ? ' · offline, from this device' : ''}
+			{:else}
+				Searching…
+			{/if}
+		</div>
 		{#if projects.length}
 			<section class="enclosure"><header>Projects</header>
 				<ul class="list">{#each projects as p (p.id)}<li><span class="g">■</span><a href="/projects/{p.id}">{p.name}</a><span class="dim">{p.status}</span></li>{/each}</ul>

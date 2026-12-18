@@ -1,6 +1,7 @@
 <script lang="ts">
 	import EmailCard from '#lib/components/EmailCard.svelte';
 	import KeyButton from '#lib/components/KeyButton.svelte';
+	import NewProject from '#lib/components/NewProject.svelte';
 	import ProjectsTable from '#lib/components/ProjectsTable.svelte';
 	import TaskEditor from '#lib/components/TaskEditor.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
@@ -58,10 +59,7 @@
 		}
 	}
 
-	function newProject() {
-		const name = prompt('Project name');
-		if (name?.trim()) ws.createProject(name.trim());
-	}
+	let newProject = $state(false);
 </script>
 
 <div class="home">
@@ -168,13 +166,15 @@
 			<span class="tag">03</span> Active projects
 			<span class="count num">{activeProjects}</span>
 			<span class="spacer"></span>
-			<KeyButton size="sm" onclick={newProject}>+ Project</KeyButton>
+			<KeyButton size="sm" onclick={() => (newProject = true)}>+ Project</KeyButton>
 		</header>
 		<ProjectsTable compact />
 	</section>
 </div>
 
 {#if editing}<TaskEditor task={editing} onclose={() => (editing = null)} />{/if}
+
+{#if newProject}<NewProject onclose={() => (newProject = false)} />{/if}
 
 <style>
 	.home {

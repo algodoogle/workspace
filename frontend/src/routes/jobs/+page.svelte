@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dndzone, type DndEvent } from 'svelte-dnd-action';
 	import KeyButton from '#lib/components/KeyButton.svelte';
 	import MarkdownView from '#lib/components/MarkdownView.svelte';
 	import Modal from '#lib/components/Modal.svelte';
@@ -25,13 +26,32 @@
 	);
 	const tasks = $derived(jobTasks(Object.values(ws.data.tasks)));
 
+	// Local copy while dragging (the dnd library inserts a shadow item).
+	let dragItems = $state<Record<JobStage, Job[]> | null>(null);
+	const lanes = $derived(dragItems ?? byStage);
+
+	function setStage(job: Job, stage: JobStage) {
+		const patch: Partial<Job> = { stage };
+		if (stage === 'applied' && !job.applied_at) patch.applied_at = today;
+		ws.update('jobs', job.id, patch, `${job.company} → ${STAGES.find((s) => s.key === stage)?.label}`);
+	}
+
 	function shift(job: Job, dir: -1 | 1) {
-		const i = STAGES.findIndex((s) => s.key === job.stage);
-		const next = STAGES[i + dir];
-		if (!next) return;
-		const patch: Partial<Job> = { stage: next.key };
-		if (next.key === 'applied' && !job.applied_at) patch.applied_at = today;
-		ws.update('jobs', job.id, patch, `${job.company} → ${next.label}`);
+		const next = STAGES[STAGES.findIndex((s) => s.key === job.stage) + dir];
+		if (next) setStage(job, next.key);
+	}
+
+	function consider(stage: JobStage, e: CustomEvent<DndEvent<Job>>) {
+		dragItems = { ...lanes, [stage]: e.detail.items };
+	}
+
+	/** Dropping a card sets its stage. The order inside a stage stays by priority. */
+	function finalize(stage: JobStage, e: CustomEvent<DndEvent<Job>>) {
+		const job = ws.data.jobs[Number(e.detail.info.id)];
+		if (job && job.stage !== stage && e.detail.items.some((j) => j.id === job.id)) setStage(job, stage);
+		dragItems = { ...lanes, [stage]: e.detail.items };
+		// Clear the drag copy once both source and target zones have finalized.
+		queueMicrotask(() => (dragItems = null));
 	}
 
 	function save() {
@@ -68,20 +88,28 @@
 		<section class="enclosure stage {s.key}" id={s.key}>
 			<header>
 				<span class="lamp"></span>{s.label}
-				<span class="count num">{byStage[s.key].length}</span>
+				<span class="count num">{lanes[s.key].length}</span>
 			</header>
-			<ul class="cards">
-				{#each byStage[s.key] as job (job.id)}
+			<ul
+				class="cards"
+				use:dndzone={{ items: lanes[s.key], flipDurationMs: 120, type: 'job', dropTargetStyle: {} }}
+				onconsider={(e) => consider(s.key, e)}
+				onfinalize={(e) => finalize(s.key, e)}
+			>
+				{#each lanes[s.key] as job (job.id)}
 					<li class="card prio-{job.priority}" class:pending={job._pending}>
 						<button class="open" onclick={() => (editingJob = { ...job, next_action_at: job.next_action_at?.slice(0, 16) ?? null })}>
-							<span class="company">{job.company}</span>
-							{#if job.role}<span class="role">{job.role}</span>{/if}
-							{#if job.next_action}
-								<span class="next" class:due={job.next_action_at && job.next_action_at.slice(0, 10) <= today}>
-									› {job.next_action}{job.next_action_at ? ` · ${job.next_action_at.slice(5, 16).replace('T', ' ')}` : ''}
-								</span>
-							{/if}
-							{#if job.applied_at}<span class="dim num small">applied {job.applied_at}</span>{/if}
+							<!-- Fills the button: the dnd library ignores drags that start on a <button> itself. -->
+							<span class="face">
+								<span class="company">{job.company}</span>
+								{#if job.role}<span class="role">{job.role}</span>{/if}
+								{#if job.next_action}
+									<span class="next" class:due={job.next_action_at && job.next_action_at.slice(0, 10) <= today}>
+										› {job.next_action}{job.next_action_at ? ` · ${job.next_action_at.slice(5, 16).replace('T', ' ')}` : ''}
+									</span>
+								{/if}
+								{#if job.applied_at}<span class="dim num small">applied {job.applied_at}</span>{/if}
+							</span>
 						</button>
 						<div class="shift">
 							<button disabled={i === 0} onclick={() => shift(job, -1)} aria-label="Previous stage">‹</button>
@@ -202,15 +230,19 @@
 		opacity: 0.7;
 	}
 	.open {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		display: block;
 		width: 100%;
 		background: none;
 		border: 0;
-		padding: 7px 9px;
+		padding: 0;
 		text-align: left;
-		cursor: pointer;
+		cursor: grab;
+	}
+	.face {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 7px 9px;
 	}
 	.open:hover .company {
 		color: var(--orange);

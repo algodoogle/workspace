@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     claude_model: str = "claude-opus-5-5"
     claude_email_review: bool = True
 
+    # Optional: a GitHub token for private repositories (read-only Contents + Issues is enough).
+    # Public repositories work without one.
+    github_token: str = ""
+
     # Container updates: set by the image build, and the optional updater (Watchtower) API.
     app_version: str = "dev"
     updater_url: str = ""

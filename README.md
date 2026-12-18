@@ -2,7 +2,7 @@
 
 A self-hosted personal command center for life tasks, recurring errands, project Kanban boards, ideas and a job search. It also acts as a shared source of truth for Claude Code over MCP: Claude can read your boards, check and sort your email feed, and manage tasks.
 
-**Core rule:** nothing happens automatically. There are no background jobs and no email writes, and recurring rules never generate tasks by themselves. Every change comes from a click or an explicit Claude Code tool call. Inbox suggestions and Claude's proposals wait in a **Triage Queue** until you approve them.
+**Core rule:** nothing happens automatically. There are no background jobs and no email writes, and recurring rules never generate tasks by themselves. Every change comes from a click or an explicit Claude Code tool call. The one exception is a project linked to GitHub: opening its page adds cards for new issues, unless you turn that off. Inbox suggestions and Claude's proposals wait in a **Triage Queue** until you approve them.
 
 | Part | Stack |
 |---|---|
@@ -107,6 +107,18 @@ How read-only is enforced ([backend/app/mail/gmail_api.py](backend/app/mail/gmai
 **Every unread email is treated as a potential task.** With `ANTHROPIC_API_KEY` set, each check sends every new unread email to Claude ([claude_review.py](backend/app/mail/claude_review.py)), which suggests one task: for a job alert from Indeed, Totaljobs and the like, a "Review 5 job alerts" task listing each role with its link; for a bill, "Pay … by …"; and so on. The suggestion appears in the Email feed, where you **Add** or **Discard** it; nothing is added by itself. The email text goes to the Claude API, and the calls are billed to that key. `CLAUDE_MODEL` picks the model (default `claude-opus-5-5`); `CLAUDE_EMAIL_REVIEW=false` turns the review off.
 
 Without a key, or if a Claude call fails, deterministic rules ([parser.py](backend/app/mail/parser.py)) classify the email: job alerts, interview invites, offers, rejections, application confirmations, recruiter outreach, appointments, bills/rent and action items. An unread email no rule matches still gets a plain "Check email: …" suggestion. Read emails only go through the rules. On a normal check, Message-ID dedupe means an email is only suggested, and sent to Claude, once. **Recheck unread** looks at every unread email again, even ones seen before: pending and discarded suggestions are replaced with fresh ones (a new Claude review when enabled) and come back to the feed. Emails you already approved are left alone, so a recheck never makes a duplicate task.
+
+## GitHub projects (read-only)
+
+- **Import:** **+ Project** with a GitHub link makes a project from the repository. Its README becomes the About page and every open issue becomes a TODO card. `- [ ]` lines in an issue become the card's subtasks. Pull requests are left out.
+- **Link an existing project:** open the project, then **Settings > GitHub repository**.
+- **Sync:** opening a linked project adds a card for each open issue that doesn't have one yet, at most once every 5 minutes. **Sync issues** checks straight away, and you can turn the automatic check off in the project's settings. A card you delete or move elsewhere doesn't come back.
+
+Nothing is written to GitHub: the app only makes GET requests to `api.github.com`, and never in the background. Public repositories work as they are. For private ones, set `GITHUB_TOKEN` to a fine-grained token with read-only **Contents** and **Issues** access.
+
+## Deleted items
+
+Deleting something shows an **Undo** button for a few seconds. After that, **Settings > Recently deleted** can restore it. Restoring a project brings its cards back with it.
 
 ## Develop
 

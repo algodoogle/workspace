@@ -14,10 +14,13 @@ import {
 	type ChecklistItem,
 	type Column,
 	type ConflictInfo,
+	type DeletedItem,
 	type Entities,
 	type EntityName,
 	type OutboxOp,
+	type Project,
 	type Row,
+	type SearchResults,
 	type Task,
 	type TaskStatus
 } from './types';
@@ -35,7 +38,7 @@ const PATHS: Record<EntityName, string> = {
 };
 
 const DEFAULTS: { [K in EntityName]: Partial<Entities[K]> } = {
-	projects: { description_md: '', status: 'active', priority: 'normal', next_action: '', tags: [], url: '', position: 0 },
+	projects: { description_md: '', status: 'active', priority: 'normal', next_action: '', tags: [], url: '', position: 0, github_repo: '', github_sync: true },
 	columns: { position: 0, is_done: false },
 	tasks: {
 		description_md: '', status: 'todo', priority: 'normal', tags: [], due_at: null, url: '', domain: 'life',
@@ -84,6 +87,17 @@ function cachedTagColors(): Record<string, string> {
 	}
 }
 
+interface ToastAction {
+	label: string;
+	run: () => void;
+}
+
+/** What to call a row in a message. */
+function rowTitle(row: object): string {
+	const r = row as Record<string, string | undefined>;
+	return (r.title ?? r.name ?? r.company ?? r.body_md?.trim().split('\n')[0] ?? 'item').slice(0, 60);
+}
+
 function nowIso(): string {
 	return new Date().toISOString().slice(0, 19);
 }
@@ -99,7 +113,7 @@ class Workspace {
 	ready = $state(false);
 	imapConfigured = $state(false);
 	directWrites = $state(false);
-	toast = $state<{ text: string; tone: 'ok' | 'warn' | 'err' } | null>(null);
+	toast = $state<{ text: string; tone: 'ok' | 'warn' | 'err'; action?: ToastAction } | null>(null);
 
 	/** Colours chosen for tags: palette name or #rrggbb. Tags not listed use the automatic colour. */
 	tagColors = $state<Record<string, string>>(cachedTagColors());
@@ -205,10 +219,10 @@ class Workspace {
 		}, 150);
 	}
 
-	notify(text: string, tone: 'ok' | 'warn' | 'err' = 'ok') {
-		this.toast = { text, tone };
+	notify(text: string, tone: 'ok' | 'warn' | 'err' = 'ok', action?: ToastAction) {
+		this.toast = { text, tone, action };
 		if (this.#toastTimer) clearTimeout(this.#toastTimer);
-		this.#toastTimer = setTimeout(() => (this.toast = null), 3500);
+		this.#toastTimer = setTimeout(() => (this.toast = null), action ? 8000 : 3500);
 	}
 
 	// ---- sync ----------------------------------------------------------------------
@@ -421,6 +435,7 @@ class Workspace {
 		const table = this.data[entity] as Record<number, Row>;
 		const row = table[id];
 		if (!row) return;
+		const copy = $state.snapshot(row) as Entities[K];
 		delete table[id];
 		if (idb.available) idb.putRows(entity, [], [id]);
 		const op: OutboxOp = {
@@ -428,6 +443,37 @@ class Workspace {
 			label: label ?? `delete ${entity}`, at: Date.now()
 		};
 		this.#enqueue(enqueueDelete(this.outbox, op, id < 0 ? id : undefined));
+		this.notify(`Deleted "${rowTitle(copy)}"`, 'ok', { label: 'Undo', run: () => this.#undoRemove(entity, copy, op.key) });
+	}
+
+	#undoRemove<K extends EntityName>(entity: K, row: Entities[K], deleteKey: string) {
+		this.toast = null;
+		if (this.outbox.some((o) => o.key === deleteKey) && this.#inFlight !== deleteKey) {
+			// The delete hasn't been sent yet: take it back.
+			this.outbox = this.outbox.filter((o) => o.key !== deleteKey);
+			this.#persistOutbox();
+			(this.data[entity] as Record<number, Row>)[row.id] = row;
+			this.#persistRow(entity, row);
+		} else if (row.id < 0) {
+			// The server never knew this row: make it again.
+			const { id: _i, version: _v, rev: _r, created_at: _c, updated_at: _u, deleted_at: _d, _pending: _p, ...body } = row as any;
+			if (entity === 'projects') {
+				const { name, ...extra } = body;
+				this.createProject(name, extra);
+			} else if (entity === 'tasks') this.addTask(body);
+			else this.create(entity, body);
+		} else {
+			this.action(`${PATHS[entity]}/${row.id}/restore`, undefined, `restore "${rowTitle(row)}"`, entity);
+		}
+	}
+
+	deletedItems(): Promise<DeletedItem[]> {
+		return request('GET', '/api/deleted');
+	}
+
+	async restoreDeleted(item: DeletedItem) {
+		this.absorb(item.entity, [await request('POST', `${PATHS[item.entity]}/${item.id}/restore`)]);
+		await this.pull();
 	}
 
 	/** Queue a server action (move, promote, recurring, triage...). Optimistic change optional. */
@@ -557,21 +603,45 @@ class Workspace {
 	}
 
 	/**
-	 * Tag changes touch many rows at once, so they run on the server (not through the outbox)
-	 * and need a connection. Queued edits go first, so none is left with a stale version.
+	 * Run something that only the server can do (not through the outbox), then pull the result.
+	 * Queued edits go first, so none is left with a stale version.
 	 */
-	async #tagRequest(action: 'rename' | 'delete' | 'color', body: Record<string, string>): Promise<any> {
-		await this.flush();
+	async #onServer(path: string, body: Record<string, unknown> | undefined, offline: string): Promise<any> {
+		for (let i = 0; i < 50 && this.outbox.length && this.online; i++) {
+			await this.flush();
+			if (this.outbox.length) await new Promise((r) => setTimeout(r, 100)); // another flush is running
+		}
 		if (this.outbox.length) throw new Error("Your other changes haven't synced yet. Try again once they have.");
 		let res: any;
 		try {
-			res = await request('POST', `/api/tags/${action}`, body);
+			res = await request('POST', path, body);
 		} catch (e) {
 			if (e instanceof HttpError) throw e;
-			throw new Error('Changing a tag needs a connection to the server.');
+			throw new Error(offline);
 		}
 		await this.pull();
 		return res;
+	}
+
+	/** Make a project from a GitHub repository: README as its About page, open issues as cards. */
+	async importGithub(repo: string, name = ''): Promise<{ project: Project; added: number }> {
+		const res = await this.#onServer('/api/github/import', { repo, name }, 'Importing needs a connection to the server.');
+		this.absorb('projects', [res.project]);
+		return res;
+	}
+
+	/** Add open GitHub issues that have no card yet. `auto` is for opening the page (skipped if recent). */
+	syncGithub(projectId: number, auto = false): Promise<{ added: number; checked: boolean; synced_at: string | null }> {
+		return this.#onServer(`/api/projects/${projectId}/github/sync${auto ? '?auto=true' : ''}`, undefined, "Can't reach the server.");
+	}
+
+	search(q: string): Promise<SearchResults> {
+		return request('GET', `/api/search?q=${encodeURIComponent(q)}`);
+	}
+
+	/** Tag changes touch many rows at once, so they run on the server. */
+	async #tagRequest(action: 'rename' | 'delete' | 'color', body: Record<string, string>): Promise<any> {
+		return this.#onServer(`/api/tags/${action}`, body, 'Changing a tag needs a connection to the server.');
 	}
 
 	renameTag(name: string, newName: string): Promise<{ changed: number }> {

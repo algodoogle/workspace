@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DeletedItems from '#lib/components/DeletedItems.svelte';
 	import KeyButton from '#lib/components/KeyButton.svelte';
 	import { page } from '$app/state';
 	import { ws } from '#lib/store.svelte.ts';
@@ -115,6 +116,8 @@
 			</p>
 		</div>
 	</section>
+
+	<DeletedItems />
 
 	<section class="enclosure">
 		<header>This device</header>

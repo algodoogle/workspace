@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Task } from './types';
-import { formatDue, groupByTag, groupByTime, homeToday, knownTags, nextDay, parseTags, tagSuggestions, todayView, todoList } from './views';
+import { formatDue, groupByTag, groupByTime, homeToday, knownTags, nextDay, parseGithubRepo, parseTags, tagSuggestions, todayView, todoList } from './views';
 
 const task = (o: Partial<Task>): Task =>
 	({
@@ -32,6 +32,11 @@ describe('todayView', () => {
 describe('helpers', () => {
 	it('nextDay crosses month ends', () => expect(nextDay('2026-12-31')).toBe('2027-01-01'));
 	it('formatDue shows time for today', () => expect(formatDue('2026-12-17T14:00:00', '2026-12-17')).toBe('14:00'));
+	it('parseGithubRepo reads the usual link forms', () => {
+		for (const link of ['Me/App', 'https://github.com/Me/App/issues?q=1', 'git@github.com:Me/App.git', ' github.com/Me/App/ '])
+			expect(parseGithubRepo(link)).toBe('Me/App');
+		for (const link of ['', 'App', 'https://gitlab.com/Me/App', 'Me/..']) expect(parseGithubRepo(link)).toBeNull();
+	});
 	it('parseTags pulls #tags out', () => {
 		expect(parseTags('go to shops #errand #Home')).toEqual({ text: 'go to shops', tags: ['errand', 'home'] });
 	});

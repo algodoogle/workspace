@@ -157,7 +157,10 @@
 {/if}
 
 {#if ws.toast}
-	<div class="toast {ws.toast.tone}" role="status">{ws.toast.text}</div>
+	<div class="toast {ws.toast.tone}" role="status">
+		{ws.toast.text}
+		{#if ws.toast.action}<button onclick={ws.toast.action.run}>{ws.toast.action.label}</button>{/if}
+	</div>
 {/if}
 
 <style>
@@ -257,6 +260,17 @@
 		padding: 8px 14px;
 		z-index: 60;
 		font-size: var(--fs-sm);
+	}
+	.toast button {
+		margin-left: 10px;
+		padding: 0 6px;
+		background: none;
+		border: 1px solid var(--orange);
+		color: var(--orange);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-size: var(--fs-xs);
+		cursor: pointer;
 	}
 	.toast.warn {
 		border-left-color: var(--yellow);

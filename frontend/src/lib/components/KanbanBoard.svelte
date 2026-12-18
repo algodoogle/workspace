@@ -269,14 +269,6 @@
 	.card.pending {
 		opacity: 0.7;
 	}
-	/* The dnd library places the dragged copy in screen pixels, but the page is zoomed by the
-	   display scale. Cancel the zoom on the copy itself and put it back on its contents. */
-	:global(#dnd-action-dragged-el) {
-		zoom: calc(1 / var(--ui-scale, 1));
-	}
-	:global(#dnd-action-dragged-el > *) {
-		zoom: var(--ui-scale, 1);
-	}
 	.card-btn {
 		display: flex;
 		flex-direction: column;

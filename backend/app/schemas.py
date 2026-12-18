@@ -48,6 +48,8 @@ class ProjectCreate(BaseModel):
     tags: Tags = []
     url: str = ""
     position: float = 0
+    github_repo: str = ""  # a GitHub link or "owner/name"; stored as "owner/name"
+    github_sync: bool = True
 
 
 ProjectUpdate = make_update("ProjectUpdate", ProjectCreate)
@@ -55,6 +57,11 @@ ProjectUpdate = make_update("ProjectUpdate", ProjectCreate)
 
 class ProjectOut(_Out, ProjectCreate):
     pass
+
+
+class GithubImport(BaseModel):
+    repo: str = Field(min_length=1, max_length=500)
+    name: str = ""  # defaults to the repository's name
 
 
 # --- Columns ------------------------------------------------------------------
@@ -102,6 +109,7 @@ TaskUpdate = make_update("TaskUpdate", TaskCreate)
 class TaskOut(_Out, TaskCreate):
     position: float = 0
     completed_at: datetime | None = None
+    github_ref: str | None = None
 
 
 class TaskMove(BaseModel):

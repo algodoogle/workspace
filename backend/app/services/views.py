@@ -1,4 +1,5 @@
 """Read-only views: portfolio, today queue, project context, search, sync."""
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -129,6 +130,8 @@ def project_context_markdown(board: dict[str, Any]) -> str:
         lines.append("Tags: " + " ".join(f"#{t}" for t in p["tags"]))
     if p["url"]:
         lines.append(f"URL: {p['url']}")
+    if p["github_repo"]:
+        lines.append(f"GitHub: {p['github_repo']}")
     if p["description_md"]:
         lines += ["", p["description_md"].strip()]
     for col in board["columns"]:
@@ -164,13 +167,27 @@ def find_project(db: Session, ref: str | int) -> Project | None:
 
 
 def search(db: Session, query: str, limit: int = 50) -> dict[str, list[dict[str, Any]]]:
-    like = f"%{query}%"
-    return {
-        "projects": [dump(p) for p in db.scalars(_live(Project).where(or_(Project.name.ilike(like), Project.description_md.ilike(like))).limit(limit))],
-        "tasks": [dump(t) for t in db.scalars(_live(Task).where(or_(Task.title.ilike(like), Task.description_md.ilike(like))).limit(limit))],
-        "jobs": [dump(j) for j in db.scalars(_live(Job).where(or_(Job.company.ilike(like), Job.role.ilike(like), Job.notes_md.ilike(like))).limit(limit))],
-        "ideas": [dump(i) for i in db.scalars(_live(Idea).where(Idea.body_md.ilike(like)).limit(limit))],
+    """Newest changes first. "#tag" finds rows with exactly that tag; anything else is a text search."""
+    query = query.strip()
+    tag = query[1:].lower() if query.startswith("#") and not re.search(r"\s", query) else ""
+    fields = {
+        "projects": (Project.name, Project.description_md, Project.next_action),
+        "tasks": (Task.title, Task.description_md),
+        "jobs": (Job.company, Job.role, Job.notes_md, Job.next_action),
+        "ideas": (Idea.body_md,),
     }
+    out: dict[str, list[dict[str, Any]]] = {}
+    for name, columns in fields.items():
+        model = ENTITIES[name]
+        q = _live(model).order_by(model.rev.desc(), model.id.desc())
+        if not query:
+            rows = []
+        elif tag:
+            rows = [r for r in db.scalars(q) if any(t.lower().lstrip("#") == tag for t in r.tags or [])][:limit]
+        else:
+            rows = db.scalars(q.where(or_(*(c.icontains(query, autoescape=True) for c in columns))).limit(limit))
+        out[name] = [dump(r) for r in rows]
+    return out
 
 
 def sync_since(db: Session, since: int) -> dict[str, Any]:

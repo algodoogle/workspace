@@ -113,7 +113,7 @@ Every row has `id, created_at, updated_at, version, rev, deleted_at` (soft delet
 |---|---|
 | `backend/app/main.py` | App factory, `/mcp` gate (Bearer), lifespan, SPA serving |
 | `backend/app/api/routes.py`, `api/crud.py` | REST endpoints (generic CRUD + actions) |
-| `backend/app/services/` | `items.py` (tasks/boards), `recurrence.py`, `promote.py`, `triage.py`, `tags.py` (rename, delete, colour), `views.py` (portfolio, today, context, search, sync) |
+| `backend/app/services/` | `items.py` (tasks/boards), `recurrence.py`, `promote.py`, `triage.py`, `tags.py` (rename, delete, colour), `github.py` (import a repository, sync issues; read-only), `trash.py` (list and restore deleted rows), `views.py` (portfolio, today, context, search, sync) |
 | `backend/app/mcp_server.py` | MCP tools (MCP SDK 2.x `MCPServer`) |
 | `backend/app/mail/` | `imap_reader.py` (read-only client), `parser.py` (rule classifier), `scan.py` |
 | `backend/app/db.py` | Engine, WAL pragmas, rev/version stamping, SSE publish on commit |
@@ -161,7 +161,5 @@ Every row has `id, created_at, updated_at, version, rev, deleted_at` (soft delet
   - Cross-column reordering only stores the moved card.
 - After a new build, the service worker update applies one page load late.
 - The email classifier is rule-based (English keywords). Expect to tune `backend/app/mail/parser.py` against your real inbox.
-- Jobs move between stages with ‹ › buttons, not drag and drop.
-- There's no undo apart from the conflict panel. Deletes are soft (`deleted_at`) on the server but have no restore UI.
-- The search page filters locally. The `/api/search` endpoint exists and is used by MCP.
+- GitHub sync only adds cards for new open issues. It doesn't move a card when its issue is closed or edited on GitHub.
 - The Tauri desktop wrapper is not built.

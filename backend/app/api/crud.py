@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Versioned
 from ..services.common import apply_fields, check_version, get_live, soft_delete
+from ..services.trash import restore
 from ..services.views import dump
 
 Creator = Callable[[Session, dict[str, Any]], Versioned]
@@ -81,6 +82,12 @@ def crud_router(
         obj = get_live(db, model, item_id)
         check_version(obj, version)
         soft_delete(obj)
+        db.commit()
+        return dump(obj)
+
+    @router.post("/{item_id}/restore")
+    def restore_item(item_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+        obj = restore(db, model, item_id)
         db.commit()
         return dump(obj)
 

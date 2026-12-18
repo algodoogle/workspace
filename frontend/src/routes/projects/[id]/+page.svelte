@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import IdeaList from '#lib/components/IdeaList.svelte';
 	import KanbanBoard from '#lib/components/KanbanBoard.svelte';
 	import KeyButton from '#lib/components/KeyButton.svelte';
 	import MarkdownView from '#lib/components/MarkdownView.svelte';
+	import ProjectSettings from '#lib/components/ProjectSettings.svelte';
 	import TaskEditor from '#lib/components/TaskEditor.svelte';
 	import { ws } from '#lib/store.svelte.ts';
 	import type { Project, Task } from '#lib/types.ts';
@@ -14,26 +15,44 @@
 	let tab = $state<'board' | 'ideas' | 'about'>('board');
 	let editing = $state<Task | null>(null);
 	let editAbout = $state(false);
-	let draft = $state<Partial<Project>>({});
+	let draft = $state('');
+	let settings = $state(false);
+
+	// GitHub: check for new issues when the page opens (or the repository changes).
+	let gh = $state<{ busy: boolean; error: string; at: string | null }>({ busy: false, error: '', at: null });
+	const autoSync = $derived(project && id > 0 && ws.online && project.github_repo && project.github_sync ? `${id} ${project.github_repo}` : '');
+	$effect(() => {
+		void id;
+		untrack(() => (gh = { busy: false, error: '', at: null }));
+		if (autoSync) untrack(() => syncIssues(true));
+	});
+
+	async function syncIssues(auto = false) {
+		const target = id;
+		gh.busy = true;
+		let error = '';
+		let at = gh.at;
+		try {
+			const res = await ws.syncGithub(target, auto);
+			at = res.synced_at;
+			if (res.added) ws.notify(`Added ${res.added} GitHub issue(s) to TODO`);
+			else if (!auto) ws.notify('No new GitHub issues');
+		} catch (e: any) {
+			error = e?.message ?? 'Sync failed';
+		}
+		if (target === id) gh = { busy: false, error, at };
+	}
+	const clock = (utc: string) => new Date(`${utc}Z`).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 	const ideaCount = $derived(Object.values(ws.data.ideas).filter((i) => i.project_id === id && i.status === 'open').length);
 
 	function startEdit() {
-		if (!project) return;
-		draft = { name: project.name, description_md: project.description_md, status: project.status, priority: project.priority,
-			next_action: project.next_action, url: project.url, tags: [...project.tags] };
+		draft = project?.description_md ?? '';
 		editAbout = true;
 	}
 	function saveAbout() {
-		if (!project) return;
-		ws.update('projects', project.id, { ...draft, tags: (draft.tags ?? []).map((t) => t.trim()).filter(Boolean) }, `edit project`);
+		if (project) ws.update('projects', project.id, { description_md: draft }, 'edit project');
 		editAbout = false;
-	}
-	function del() {
-		if (project && confirm(`Delete project "${project.name}"? Its tasks stay in the database but are hidden.`)) {
-			ws.remove('projects', project.id, 'delete project');
-			goto('/');
-		}
 	}
 	function setNext() {
 		if (!project) return;
@@ -59,9 +78,19 @@
 			<KeyButton size="sm" led active={tab === 'board'} onclick={() => (tab = 'board')}>Board</KeyButton>
 			<KeyButton size="sm" led active={tab === 'ideas'} onclick={() => (tab = 'ideas')}>Ideas / notes {ideaCount || ''}</KeyButton>
 			<KeyButton size="sm" led active={tab === 'about'} onclick={() => (tab = 'about')}>About</KeyButton>
+			<KeyButton size="sm" onclick={() => (settings = true)} title="Project settings">⚙ Settings</KeyButton>
 			<KeyButton size="sm" variant="primary" onclick={() => (editing = { project_id: id } as Task)}>+ Task</KeyButton>
 		</div>
 	</div>
+
+	{#if project.github_repo}
+		<div class="github">
+			<span class="label">GitHub</span>
+			<a href="https://github.com/{project.github_repo}" target="_blank" rel="noreferrer">{project.github_repo}</a>
+			{#if gh.error}<span class="err">{gh.error}</span>{:else if gh.at}<span class="dim">issues checked {clock(gh.at)}</span>{/if}
+			<KeyButton size="sm" variant="ghost" onclick={() => syncIssues()} disabled={gh.busy || id < 0}>{gh.busy ? 'Checking…' : 'Sync issues'}</KeyButton>
+		</div>
+	{/if}
 
 	{#if tab === 'board'}
 		<KanbanBoard projectId={id} onopen={(t) => (editing = t)} />
@@ -76,28 +105,8 @@
 			</header>
 			{#if editAbout}
 				<div class="form">
-					<label><span class="label">Name</span><input type="text" bind:value={draft.name} /></label>
-					<label>
-						<span class="label">Status</span>
-						<select bind:value={draft.status}>
-							<option value="active">Active</option><option value="on_hold">On hold</option><option value="done">Done</option>
-						</select>
-					</label>
-					<label>
-						<span class="label">Priority</span>
-						<select bind:value={draft.priority}>
-							<option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
-						</select>
-					</label>
-					<label><span class="label">Next action</span><input type="text" bind:value={draft.next_action} /></label>
-					<label><span class="label">Link (repo, site)</span><input type="url" bind:value={draft.url} /></label>
-					<label>
-						<span class="label">Tags</span>
-						<input type="text" value={(draft.tags ?? []).join(' ')} oninput={(e) => (draft.tags = e.currentTarget.value.split(/\s+/))} />
-					</label>
-					<label class="full"><span class="label">Description (markdown)</span><textarea rows="12" bind:value={draft.description_md}></textarea></label>
+					<label class="full"><span class="label">Description (markdown)</span><textarea rows="18" bind:value={draft}></textarea></label>
 					<div class="row full">
-						<KeyButton variant="danger" onclick={del}>Delete project</KeyButton>
 						<span class="spacer"></span>
 						<KeyButton onclick={() => (editAbout = false)}>Cancel</KeyButton>
 						<KeyButton variant="primary" onclick={saveAbout}>Save</KeyButton>
@@ -118,6 +127,7 @@
 {/if}
 
 {#if editing}<TaskEditor task={editing.id ? editing : null} defaults={editing.id ? {} : { project_id: id, domain: 'project' }} onclose={() => (editing = null)} />{/if}
+{#if settings && project}<ProjectSettings {project} onclose={() => (settings = false)} />{/if}
 
 <style>
 	.head {
@@ -148,6 +158,17 @@
 		display: flex;
 		gap: 6px;
 		flex-wrap: wrap;
+	}
+	.github {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+		margin-bottom: 10px;
+		font-size: var(--fs-sm);
+	}
+	.err {
+		color: var(--pink);
 	}
 	.about {
 		max-width: 900px;
