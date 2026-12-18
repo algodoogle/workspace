@@ -210,5 +210,18 @@ class TriageApprove(BaseModel):
     version: int | None = None
 
 
+# --- Tags ---------------------------------------------------------------------
+class TagRef(BaseModel):
+    name: str = Field(min_length=1)
+
+
+class TagRename(TagRef):
+    new_name: str
+
+
+class TagColor(TagRef):
+    color: str  # palette name, #rrggbb, or "" for automatic
+
+
 class LoginRequest(BaseModel):
     token: str

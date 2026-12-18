@@ -34,6 +34,9 @@
 
 - **Checklists:** tasks have a `checklist` (migration `0002`). Tick boxes show on Kanban cards and are edited in the task editor. Ticking the last box moves the card to Done (client and server both enforce it).
 - **+ Today** on a card sets its due date to today, so it shows in To do today. Clicking again clears it.
+- **To-do tab groups:** the whole list is grouped by time (Today with overdue, Next 7 days, Next 30 days, All other with undated) or by tag. The choice is remembered per browser. Board cards appear once they have a date.
+- **Tags:** clicking a tag opens its window: every task with it, plus rename, colour and delete. These apply to tasks, projects, ideas, jobs, recurring rules and pending suggestions, run on the server (`/api/tags/*`), and need a connection.
+- **Display size:** 150% on 4K screens, 100% elsewhere, or whatever the top-bar slider is set to (per browser; click the percentage to go back to automatic). It is CSS `zoom`, set in `app.html`. Use `[data-narrow]` / `[data-phone]` for breakpoints instead of `@media` widths, and divide `vh` by `--ui-scale`.
 - **Outbox fix:** a change queued while an earlier request for the same row is being sent is no longer merged into the in-flight op (which dropped it). It queues behind it and takes that response's version as its base.
 - **Gmail OAuth:** `backend/app/mail/gmail_api.py`. Settings > Connect Gmail runs the Google sign-in (state + PKCE). Only `gmail.readonly` is requested; broader tokens are refused. The reader only issues GETs to an allow-list.
 - **Updates:** `.github/workflows/docker.yml` publishes `ghcr.io/<owner>/<repo>`. `docker-compose.yml` adds a Watchtower (nickfedor fork) updater in HTTP API mode; Settings > Update now calls it. `/api/system` reports the version baked in at build time.
@@ -92,7 +95,7 @@ Every row has `id, created_at, updated_at, version, rev, deleted_at` (soft delet
 | `recurring_rules` | title, freq (daily/weekly/monthly/yearly), interval, anchor_date, next_due, last_done_at, active |
 | `ideas` | body_md, tags, project_id (null means the global inbox), status (open/promoted/archived), promoted_to_type and promoted_to_id |
 | `triage_items` | source (email/claude), source_ref, proposed_type, payload JSON, status, reason, snippet |
-| `meta` | the `rev` counter and the inbox scan cursor |
+| `meta` | the `rev` counter, the inbox scan cursor and tag colours |
 
 ## How sync works
 
@@ -110,7 +113,7 @@ Every row has `id, created_at, updated_at, version, rev, deleted_at` (soft delet
 |---|---|
 | `backend/app/main.py` | App factory, `/mcp` gate (Bearer), lifespan, SPA serving |
 | `backend/app/api/routes.py`, `api/crud.py` | REST endpoints (generic CRUD + actions) |
-| `backend/app/services/` | `items.py` (tasks/boards), `recurrence.py`, `promote.py`, `triage.py`, `views.py` (portfolio, today, context, search, sync) |
+| `backend/app/services/` | `items.py` (tasks/boards), `recurrence.py`, `promote.py`, `triage.py`, `tags.py` (rename, delete, colour), `views.py` (portfolio, today, context, search, sync) |
 | `backend/app/mcp_server.py` | MCP tools (MCP SDK 2.x `MCPServer`) |
 | `backend/app/mail/` | `imap_reader.py` (read-only client), `parser.py` (rule classifier), `scan.py` |
 | `backend/app/db.py` | Engine, WAL pragmas, rev/version stamping, SSE publish on commit |
@@ -132,7 +135,7 @@ Every row has `id, created_at, updated_at, version, rev, deleted_at` (soft delet
   3. Run `docker compose up -d --build`.
 
   Map `/data` to a cache or pool path, such as `/mnt/cache/appdata/workspace`, not to a `/mnt/user` share.
-- **Claude Code:** `claude mcp add --transport http workspace http://<server>:8080/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"`
+- **Claude Code:** `claude mcp add --transport http workspace-app http://<server>:8080/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"`
 
 ## Verification done
 

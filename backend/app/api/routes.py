@@ -12,7 +12,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..events import broadcaster
 from ..models import BoardColumn, Idea, Job, Project, RecurringRule, Task, TriageItem
-from ..services import items, promote, recurrence, triage, views
+from ..services import items, promote, recurrence, tags, triage, views
 from ..services.common import check_version, get_live
 from .crud import crud_router
 
@@ -174,6 +174,29 @@ def recurring_action(rule_id: int, action: str, version: int | None = None, db: 
         raise HTTPException(404, "unknown action")
     db.commit()
     return {"rule": views.dump(rule), "task": views.dump(task) if task else None}
+
+
+# --- tags (workspace-wide) ------------------------------------------------------------------
+@api.post("/tags/rename")
+def rename_tag(body: s.TagRename, db: Session = Depends(get_db)) -> dict[str, int]:
+    changed = tags.rename_tag(db, body.name, body.new_name)
+    db.commit()
+    return {"changed": changed}
+
+
+@api.post("/tags/delete")
+def delete_tag(body: s.TagRef, db: Session = Depends(get_db)) -> dict[str, int]:
+    """Take the tag off everything that has it. The tasks themselves stay."""
+    changed = tags.delete_tag(db, body.name)
+    db.commit()
+    return {"changed": changed}
+
+
+@api.post("/tags/color")
+def color_tag(body: s.TagColor, db: Session = Depends(get_db)) -> dict[str, bool]:
+    tags.set_color(db, body.name, body.color)
+    db.commit()
+    return {"ok": True}
 
 
 # --- triage -------------------------------------------------------------------------------

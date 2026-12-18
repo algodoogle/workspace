@@ -1,11 +1,24 @@
 <script lang="ts">
-	import { tagDomain } from '#lib/views.ts';
+	import { ws } from '#lib/store.svelte.ts';
+	import { TAG_PALETTE, tagDomain, tagKey } from '#lib/views.ts';
 
-	let { tag, domain }: { tag: string; domain?: string | null } = $props();
+	interface Props {
+		tag: string;
+		domain?: string | null;
+		/** Just the label, for use inside another button. Otherwise a click opens the tag's window. */
+		plain?: boolean;
+	}
+	let { tag, domain, plain = false }: Props = $props();
 	const d = $derived(domain ?? tagDomain(tag));
+	const chosen = $derived(ws.tagColors[tagKey(tag)]);
+	const color = $derived(chosen ? (TAG_PALETTE[chosen] ?? chosen) : undefined);
 </script>
 
-<span class="chip {d ?? ''}">#{tag}</span>
+{#if plain}
+	<span class="chip {d ?? ''}" style:color>#{tag}</span>
+{:else}
+	<button type="button" class="chip {d ?? ''}" style:color title="Show everything tagged #{tag}" onclick={() => (ws.openTag = tagKey(tag))}>#{tag}</button>
+{/if}
 
 <style>
 	.chip {
@@ -17,6 +30,16 @@
 	}
 	.chip:first-child {
 		margin-left: 0;
+	}
+	button.chip {
+		background: none;
+		border: 0;
+		padding: 0;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+	button.chip:hover {
+		text-decoration: underline;
 	}
 	.job {
 		color: var(--c-job);

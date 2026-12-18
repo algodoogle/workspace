@@ -74,6 +74,16 @@ async function request(method: string, path: string, body?: unknown): Promise<an
 	return data;
 }
 
+const TAG_COLORS_KEY = 'ws-tag-colors';
+
+function cachedTagColors(): Record<string, string> {
+	try {
+		return JSON.parse(localStorage.getItem(TAG_COLORS_KEY) ?? '{}');
+	} catch {
+		return {};
+	}
+}
+
 function nowIso(): string {
 	return new Date().toISOString().slice(0, 19);
 }
@@ -90,6 +100,11 @@ class Workspace {
 	imapConfigured = $state(false);
 	directWrites = $state(false);
 	toast = $state<{ text: string; tone: 'ok' | 'warn' | 'err' } | null>(null);
+
+	/** Colours chosen for tags: palette name or #rrggbb. Tags not listed use the automatic colour. */
+	tagColors = $state<Record<string, string>>(cachedTagColors());
+	/** The tag whose window is open (see TagWindow). */
+	openTag = $state<string | null>(null);
 
 	#es: EventSource | null = null;
 	#flushing = false;
@@ -155,6 +170,7 @@ class Workspace {
 		await request('POST', '/api/auth/logout').catch(() => {});
 		this.#es?.close();
 		if (idb.available) await idb.clearAll();
+		localStorage.removeItem(TAG_COLORS_KEY);
 		location.reload();
 	}
 
@@ -206,6 +222,10 @@ class Workspace {
 			const res = await request('GET', `/api/sync?since=${this.rev}`);
 			this.online = true;
 			for (const name of ENTITY_NAMES) this.absorb(name, res[name] as Row[]);
+			if (res.tag_colors) {
+				this.tagColors = res.tag_colors;
+				localStorage.setItem(TAG_COLORS_KEY, JSON.stringify(res.tag_colors));
+			}
 			this.rev = res.rev;
 			if (idb.available) await idb.setRev(res.rev);
 		} catch (e) {
@@ -534,6 +554,36 @@ class Workspace {
 		item._pending = true;
 		this.#persistRow('triage', item);
 		this.action(`/api/triage/${itemId}/discard?version=${item.version}`, undefined, `discard triage item`);
+	}
+
+	/**
+	 * Tag changes touch many rows at once, so they run on the server (not through the outbox)
+	 * and need a connection. Queued edits go first, so none is left with a stale version.
+	 */
+	async #tagRequest(action: 'rename' | 'delete' | 'color', body: Record<string, string>): Promise<any> {
+		await this.flush();
+		if (this.outbox.length) throw new Error("Your other changes haven't synced yet. Try again once they have.");
+		let res: any;
+		try {
+			res = await request('POST', `/api/tags/${action}`, body);
+		} catch (e) {
+			if (e instanceof HttpError) throw e;
+			throw new Error('Changing a tag needs a connection to the server.');
+		}
+		await this.pull();
+		return res;
+	}
+
+	renameTag(name: string, newName: string): Promise<{ changed: number }> {
+		return this.#tagRequest('rename', { name, new_name: newName });
+	}
+
+	deleteTag(name: string): Promise<{ changed: number }> {
+		return this.#tagRequest('delete', { name });
+	}
+
+	setTagColor(name: string, color: string): Promise<{ ok: boolean }> {
+		return this.#tagRequest('color', { name, color });
 	}
 
 	/** Check for new mail, or with unread=true recheck every unread inbox message. */

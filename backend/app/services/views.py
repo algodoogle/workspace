@@ -18,6 +18,7 @@ from ..schemas import (
 from .common import local_to_utc, local_today
 from .items import project_columns
 from .recurrence import due_rules, missed_count
+from .tags import get_colors
 
 OUT = {
     "projects": ProjectOut,
@@ -182,6 +183,7 @@ def sync_since(db: Session, since: int) -> dict[str, Any]:
         if since == 0:
             rows = (r for r in rows if r.deleted_at is None)
         out[name] = [dump(r) for r in rows]
+    out["tag_colors"] = get_colors(db)
     return out
 
 

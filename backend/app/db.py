@@ -63,6 +63,11 @@ def _next_rev(session: Session) -> int:
     return int(row[0])
 
 
+def announce_change(session: Session) -> None:
+    """Take a new revision for a change outside the versioned rows, so clients pull it."""
+    session.info["rev"] = _next_rev(session)
+
+
 @event.listens_for(Session, "before_flush")
 def _stamp_revisions(session: Session, _ctx, _instances) -> None:
     from .models import Versioned

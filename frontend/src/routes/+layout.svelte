@@ -4,6 +4,8 @@
 	import { page } from '$app/state';
 	import KeyButton from '#lib/components/KeyButton.svelte';
 	import QuickCapture from '#lib/components/QuickCapture.svelte';
+	import ScaleControl from '#lib/components/ScaleControl.svelte';
+	import TagWindow from '#lib/components/TagWindow.svelte';
 	import SyncIndicator from '#lib/components/SyncIndicator.svelte';
 	import { ws } from '#lib/store.svelte.ts';
 	import { pendingTriage, todayView } from '#lib/views.ts';
@@ -132,6 +134,7 @@
 				oninput={(e) => goto(`/search?q=${encodeURIComponent(e.currentTarget.value)}`, { reset: false, replaceState: page.url.pathname === '/search' })}
 			/>
 			<KeyButton size="sm" variant="primary" kbd="N" onclick={() => (capture = true)}>+ Capture</KeyButton>
+			<ScaleControl />
 			<SyncIndicator />
 			<KeyButton size="sm" variant="ghost" onclick={toggleTheme} title="Toggle light/dark">◐</KeyButton>
 			<KeyButton size="sm" variant="ghost" href="/settings" title="Settings">⚙</KeyButton>
@@ -149,13 +152,17 @@
 
 {#if capture}<QuickCapture onclose={() => (capture = false)} />{/if}
 
+{#if ws.openTag}
+	{#key ws.openTag}<TagWindow tag={ws.openTag} onclose={() => (ws.openTag = null)} />{/key}
+{/if}
+
 {#if ws.toast}
 	<div class="toast {ws.toast.tone}" role="status">{ws.toast.text}</div>
 {/if}
 
 <style>
 	.shell {
-		min-height: 100vh;
+		min-height: calc(100vh / var(--ui-scale, 1));
 		display: flex;
 		flex-direction: column;
 	}
@@ -220,7 +227,7 @@
 		margin: 0 auto;
 	}
 	.login {
-		min-height: 100vh;
+		min-height: calc(100vh / var(--ui-scale, 1));
 		display: grid;
 		place-items: center;
 		padding: 16px;
@@ -257,21 +264,19 @@
 	.toast.err {
 		border-left-color: var(--orange);
 	}
-	@media (max-width: 720px) {
-		.top {
-			padding: 8px;
-		}
-		.content {
-			padding: 10px;
-		}
-		.brand-unit {
-			display: none;
-		}
-		nav {
-			order: 10;
-			width: 100%;
-			display: grid;
-			grid-template-columns: repeat(5, 1fr);
-		}
+	:global([data-phone]) .top {
+		padding: 8px;
+	}
+	:global([data-phone]) .content {
+		padding: 10px;
+	}
+	:global([data-phone]) .brand-unit {
+		display: none;
+	}
+	:global([data-phone]) nav {
+		order: 10;
+		width: 100%;
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
 	}
 </style>

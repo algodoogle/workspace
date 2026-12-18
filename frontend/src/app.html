@@ -13,6 +13,39 @@
 				const t = localStorage.getItem('ws-theme');
 				if (t) document.documentElement.dataset.theme = t;
 			} catch {}
+			// Display scale: 150% on 4K screens unless the top-bar slider chose another size (per
+			// device). Runs before first paint. Media queries ignore zoom, so the layout's
+			// breakpoints use data-narrow / data-phone, worked out from the scaled width.
+			window.uiScale = {
+				value: 1,
+				saved: () => {
+					try {
+						const n = Number(localStorage.getItem('ws-scale'));
+						return n >= 0.75 && n <= 2 ? n : null;
+					} catch {
+						return null;
+					}
+				},
+				auto: () => (screen.width >= 2500 && screen.width * devicePixelRatio >= 3800 ? 1.5 : 1),
+				save(n) {
+					try {
+						if (n === null) localStorage.removeItem('ws-scale');
+						else localStorage.setItem('ws-scale', String(n));
+					} catch {}
+					this.apply();
+				},
+				apply() {
+					const root = document.documentElement;
+					this.value = this.saved() ?? this.auto();
+					root.style.zoom = String(this.value);
+					root.style.setProperty('--ui-scale', String(this.value));
+					const width = innerWidth / this.value;
+					root.toggleAttribute('data-narrow', width <= 1000);
+					root.toggleAttribute('data-phone', width <= 720);
+				}
+			};
+			uiScale.apply();
+			addEventListener('resize', () => uiScale.apply()); // also fires on moving to another screen
 		</script>
 		%sveltekit.head%
 	</head>

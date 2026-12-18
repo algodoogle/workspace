@@ -273,9 +273,7 @@
 		background: var(--orange);
 		box-shadow: 0 0 6px var(--orange);
 	}
-	@media (max-width: 1000px) {
-		.home {
-			grid-template-columns: 1fr;
-		}
+	:global([data-narrow]) .home {
+		grid-template-columns: 1fr;
 	}
 </style>

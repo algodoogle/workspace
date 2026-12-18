@@ -155,9 +155,11 @@
 								{#if task.origin === 'claude'}<span class="cc">CC</span>{/if}
 								{#if task.description_md}<span class="dim" title="Has notes">¶</span>{/if}
 								{#if task.due_at}<span class="num due">{formatDue(task.due_at, today)}</span>{/if}
-								{#each task.tags as tag (tag)}<TagChip {tag} />{/each}
 							</span>
 						</button>
+						{#if task.tags.length}
+							<div class="tags">{#each task.tags as tag (tag)}<TagChip {tag} />{/each}</div>
+						{/if}
 						{#if checks.length}
 							<ul class="checks">
 								{#each checks as c, i (i)}
@@ -267,6 +269,14 @@
 	.card.pending {
 		opacity: 0.7;
 	}
+	/* The dnd library places the dragged copy in screen pixels, but the page is zoomed by the
+	   display scale. Cancel the zoom on the copy itself and put it back on its contents. */
+	:global(#dnd-action-dragged-el) {
+		zoom: calc(1 / var(--ui-scale, 1));
+	}
+	:global(#dnd-action-dragged-el > *) {
+		zoom: var(--ui-scale, 1);
+	}
 	.card-btn {
 		display: flex;
 		flex-direction: column;
@@ -286,6 +296,11 @@
 		gap: 8px;
 		flex-wrap: wrap;
 		font-size: var(--fs-xs);
+	}
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		padding: 0 9px 6px;
 	}
 	.due {
 		color: var(--cyan);

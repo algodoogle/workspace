@@ -50,7 +50,7 @@ Remote access: put the container behind Tailscale or WireGuard, or a reverse pro
 ## Connect Claude Code
 
 ```sh
-claude mcp add --transport http workspace http://<server>:8080/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"
+claude mcp add --transport http workspace-app http://<server>:8080/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"
 ```
 
 Then ask Claude things like *"check my email and sort it"* or *"what's left on the Discord bot board?"*.

@@ -47,7 +47,7 @@
 	}
 
 	const origin = typeof location !== 'undefined' ? location.origin : 'http://your-server:8080';
-	const cmd = `claude mcp add --transport http workspace ${origin}/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"`;
+	const cmd = `claude mcp add --transport http workspace-app ${origin}/mcp --header "Authorization: Bearer <WORKSPACE_TOKEN>"`;
 
 	function copy() {
 		navigator.clipboard?.writeText(cmd).then(() => ws.notify('Copied'));

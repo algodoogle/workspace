@@ -111,12 +111,10 @@
 	.compact .next {
 		font-size: var(--fs-sm);
 	}
-	@media (max-width: 720px) {
-		.grid:not(.compact) th:nth-child(3),
-		.grid:not(.compact) td:nth-child(3),
-		.grid:not(.compact) th:nth-child(4),
-		.grid:not(.compact) td:nth-child(4) {
-			display: none;
-		}
+	:global([data-phone]) .grid:not(.compact) th:nth-child(3),
+	:global([data-phone]) .grid:not(.compact) td:nth-child(3),
+	:global([data-phone]) .grid:not(.compact) th:nth-child(4),
+	:global([data-phone]) .grid:not(.compact) td:nth-child(4) {
+		display: none;
 	}
 </style>

@@ -242,9 +242,8 @@ textarea {
 	color: #fd971f;
 }
 
-@media (max-width: 720px) {
-	html,
-	body {
-		font-size: 14px;
-	}
+/* Set from the scaled width in app.html (media queries don't see the display scale). */
+html[data-phone],
+html[data-phone] body {
+	font-size: 14px;
 }

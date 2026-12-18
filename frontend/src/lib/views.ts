@@ -77,10 +77,76 @@ export function homeToday(tasks: Task[], recurring: Recurring[], jobs: Job[], to
 	};
 }
 
+export interface TaskGroup {
+	key: string;
+	label: string;
+	tasks: (Task & { overdue: boolean })[];
+}
+
+/** The whole to-do list: open to-dos and job tasks, plus board cards that have a date. Soonest first. */
+export function todoList(tasks: Task[], today: string): TaskGroup['tasks'] {
+	return tasks
+		.filter((t) => t.status !== 'done' && (t.project_id === null || t.due_at !== null))
+		.sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999') || byPrio(a, b) || a.position - b.position)
+		.map((t) => ({ ...t, overdue: !!t.due_at && t.due_at < today }));
+}
+
+/** Today (with anything overdue), the 7 days after it, up to 30 days, then later and undated. */
+export function groupByTime(list: TaskGroup['tasks'], today: string): TaskGroup[] {
+	const groups: TaskGroup[] = [
+		{ key: 'today', label: 'Today', tasks: [] },
+		{ key: 'week', label: 'Next 7 days', tasks: [] },
+		{ key: 'month', label: 'Next 30 days', tasks: [] },
+		{ key: 'other', label: 'All other', tasks: [] }
+	];
+	const ends = [addDays(today, 1), addDays(today, 8), addDays(today, 31)]; // exclusive
+	for (const t of list) {
+		const i = t.due_at === null ? -1 : ends.findIndex((end) => t.due_at! < end);
+		groups[i < 0 ? 3 : i].tasks.push(t);
+	}
+	return groups;
+}
+
+/** One group per tag, A–Z, then untagged. A task with several tags is in each of their groups. */
+export function groupByTag(list: TaskGroup['tasks']): TaskGroup[] {
+	const groups = new Map<string, TaskGroup>();
+	const untagged: TaskGroup = { key: '', label: 'No tag', tasks: [] };
+	for (const t of list) {
+		const tags = new Set(t.tags.map(tagKey).filter(Boolean));
+		if (!tags.size) untagged.tasks.push(t);
+		for (const tag of tags) {
+			if (!groups.has(tag)) groups.set(tag, { key: tag, label: `#${tag}`, tasks: [] });
+			groups.get(tag)!.tasks.push(t);
+		}
+	}
+	const sorted = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key));
+	return untagged.tasks.length ? [...sorted, untagged] : sorted;
+}
+
+/** A tag as it is compared: no #, lowercase. */
+export function tagKey(tag: string): string {
+	return tag.replace(/^#/, '').trim().toLowerCase();
+}
+
+/** Colours offered for tags. They follow the light/dark theme, unlike a custom #rrggbb. */
+export const TAG_PALETTE: Record<string, string> = {
+	cyan: 'var(--c-life)',
+	green: 'var(--c-project)',
+	pink: 'var(--c-job)',
+	yellow: 'var(--c-idea)',
+	orange: 'var(--orange)',
+	purple: 'var(--purple)',
+	slate: 'var(--c-muted)'
+};
+
 export function nextDay(day: string): string {
+	return addDays(day, 1);
+}
+
+export function addDays(day: string, n: number): string {
 	const d = new Date(`${day}T12:00:00`);
-	d.setDate(d.getDate() + 1);
-	const p = (n: number) => String(n).padStart(2, '0');
+	d.setDate(d.getDate() + n);
+	const p = (x: number) => String(x).padStart(2, '0');
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
@@ -138,7 +204,7 @@ export function knownTags(...groups: { tags?: string[]; deleted_at?: string | nu
 		for (const r of rows) {
 			if (r.deleted_at) continue;
 			for (const raw of r.tags ?? []) {
-				const t = raw.replace(/^#/, '').trim().toLowerCase();
+				const t = tagKey(raw);
 				if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
 			}
 		}

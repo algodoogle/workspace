@@ -1,10 +1,11 @@
 <script lang="ts">
 	import KeyButton from '#lib/components/KeyButton.svelte';
+	import TagChip from '#lib/components/TagChip.svelte';
 	import TaskEditor from '#lib/components/TaskEditor.svelte';
 	import TaskRow from '#lib/components/TaskRow.svelte';
 	import { localDate, ws } from '#lib/store.svelte.ts';
 	import type { Task } from '#lib/types.ts';
-	import { jobTasks, lifeTasks, nextDay, parseTags, recurrenceLabel, todayView } from '#lib/views.ts';
+	import { groupByTag, groupByTime, parseTags, recurrenceLabel, todayView, todoList } from '#lib/views.ts';
 
 	const today = localDate();
 	// completed_at is stored in UTC; midnight local, expressed in UTC:
@@ -15,14 +16,16 @@
 	const view = $derived(
 		todayView(Object.values(ws.data.tasks), Object.values(ws.data.recurring), Object.values(ws.data.jobs), today, startUtc)
 	);
-	// Dated to-dos and job tasks after today, so the To-do tab holds the whole list.
-	const upcoming = $derived.by(() => {
-		const all = Object.values(ws.data.tasks);
-		const tomorrow = nextDay(today);
-		return [...lifeTasks(all), ...jobTasks(all)]
-			.filter((t) => t.due_at !== null && t.due_at >= tomorrow)
-			.sort((a, b) => (a.due_at ?? '').localeCompare(b.due_at ?? ''));
-	});
+	// The whole list, not just today's queue, grouped the way the user last chose.
+	const GROUP_KEY = 'ws-todo-group';
+	let groupBy = $state<'time' | 'tag'>(localStorage.getItem(GROUP_KEY) === 'tag' ? 'tag' : 'time');
+	const list = $derived(todoList(Object.values(ws.data.tasks), today));
+	const groups = $derived(groupBy === 'tag' ? groupByTag(list) : groupByTime(list, today));
+
+	function setGroup(by: 'time' | 'tag') {
+		groupBy = by;
+		localStorage.setItem(GROUP_KEY, by);
+	}
 	const dateLabel = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 	function add(e: SubmitEvent) {
@@ -46,6 +49,10 @@
 	<div class="links">
 		<KeyButton size="sm" href="/recurring">↻ Recurring</KeyButton>
 		<KeyButton size="sm" href="/jobs">Job pipeline</KeyButton>
+		<span class="spacer"></span>
+		<span class="label">Group by</span>
+		<KeyButton size="sm" led active={groupBy === 'time'} onclick={() => setGroup('time')}>Time</KeyButton>
+		<KeyButton size="sm" led active={groupBy === 'tag'} onclick={() => setGroup('tag')}>Tag</KeyButton>
 	</div>
 
 	<form class="quick" onsubmit={add}>
@@ -76,16 +83,23 @@
 		</section>
 	{/if}
 
-	<section class="enclosure">
-		<header>Queue <span class="count num">{view.tasks.length}</span></header>
-		{#if view.tasks.length}
-			<ul class="list">
-				{#each view.tasks as t (t.id)}<TaskRow task={t} onopen={(x) => (editing = x)} showProject />{/each}
-			</ul>
-		{:else}
-			<p class="empty">Clear. Nothing due.</p>
-		{/if}
-	</section>
+	{#each groups as g (g.key)}
+		<section class="enclosure">
+			<header>
+				{#if groupBy === 'tag' && g.key}<TagChip tag={g.key} />{:else}{g.label}{/if}
+				<span class="count num">{g.tasks.length}</span>
+			</header>
+			{#if g.tasks.length}
+				<ul class="list">
+					{#each g.tasks as t (t.id)}<TaskRow task={t} onopen={(x) => (editing = x)} showProject />{/each}
+				</ul>
+			{:else}
+				<p class="empty">{g.key === 'today' ? 'Clear. Nothing due.' : 'Nothing here.'}</p>
+			{/if}
+		</section>
+	{:else}
+		<p class="empty">Nothing on the list.</p>
+	{/each}
 
 	{#if view.jobs.length}
 		<section class="enclosure">
@@ -98,15 +112,6 @@
 						<span class="num dim">{j.next_action_at?.slice(11, 16)}</span>
 					</li>
 				{/each}
-			</ul>
-		</section>
-	{/if}
-
-	{#if upcoming.length}
-		<section class="enclosure">
-			<header>Upcoming <span class="count num">{upcoming.length}</span></header>
-			<ul class="list">
-				{#each upcoming as t (t.id)}<TaskRow task={t} onopen={(x) => (editing = x)} />{/each}
 			</ul>
 		</section>
 	{/if}
@@ -133,6 +138,8 @@
 	}
 	.links {
 		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
 		gap: 6px;
 	}
 	.head {

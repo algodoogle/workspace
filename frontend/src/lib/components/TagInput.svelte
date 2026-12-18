@@ -86,7 +86,7 @@
 			{#each choices as tag, i (tag)}
 				<li role="option" aria-selected={i === active}>
 					<button type="button" class:active={i === active} onmousedown={(e) => (e.preventDefault(), pick(tag))}>
-						<TagChip {tag} />
+						<TagChip {tag} plain />
 					</button>
 				</li>
 			{/each}

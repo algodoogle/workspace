@@ -29,16 +29,18 @@
 		{tone}
 		onclick={() => ws.setTaskStatus(task, task.status === 'done' ? 'todo' : 'done')}
 	/>
-	<button class="title" onclick={() => onopen(task)}>
-		{#if task.priority === 'urgent' || task.priority === 'high'}<span class="prio {task.priority}">{task.priority === 'urgent' ? '!!' : '!'}</span>{/if}
-		<span class="text">{task.title}</span>
-		{#if task.recurrence_id}<span class="dim" title="From a recurring rule">↻</span>{/if}
-		{#if task.origin === 'claude'}<span class="origin" title="Added by Claude Code">CC</span>{/if}
-		{#if task.origin === 'inbox'}<span class="origin" title="From inbox scan">IN</span>{/if}
-		{#if showProject && project}<span class="proj">{project.name}</span>{/if}
-		{#if checks.length}<span class="num progress" class:full={ticked === checks.length} title="Subtasks done">☑ {ticked}/{checks.length}</span>{/if}
+	<div class="main">
+		<button class="title" onclick={() => onopen(task)}>
+			{#if task.priority === 'urgent' || task.priority === 'high'}<span class="prio {task.priority}">{task.priority === 'urgent' ? '!!' : '!'}</span>{/if}
+			<span class="text">{task.title}</span>
+			{#if task.recurrence_id}<span class="dim" title="From a recurring rule">↻</span>{/if}
+			{#if task.origin === 'claude'}<span class="origin" title="Added by Claude Code">CC</span>{/if}
+			{#if task.origin === 'inbox'}<span class="origin" title="From inbox scan">IN</span>{/if}
+			{#if showProject && project}<span class="proj">{project.name}</span>{/if}
+			{#if checks.length}<span class="num progress" class:full={ticked === checks.length} title="Subtasks done">☑ {ticked}/{checks.length}</span>{/if}
+		</button>
 		{#each task.tags as tag (tag)}<TagChip {tag} />{/each}
-	</button>
+	</div>
 	<span class="meta num" class:overdue={task.overdue}>{formatDue(task.due_at, today)}</span>
 	{#if checks.length && task.status !== 'done'}
 		<ul class="checks">
@@ -55,7 +57,18 @@
 </li>
 
 <style>
-	/* Inline flow, so a long title wraps like text and the flag/tags follow it. */
+	/* The tags are buttons of their own, so they sit beside the title button, not in it. */
+	.main {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 6px;
+		min-width: 0;
+	}
+	.main > :global(.chip) {
+		margin-left: 0;
+	}
+	/* Inline flow, so a long title wraps like text and the flags follow it. */
 	.title {
 		display: block;
 		min-width: 0;

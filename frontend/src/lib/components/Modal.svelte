@@ -40,7 +40,7 @@
 		background: rgba(10, 10, 10, 0.6);
 		display: grid;
 		place-items: start center;
-		padding: 8vh 12px 12px;
+		padding: calc(8vh / var(--ui-scale, 1)) 12px 12px;
 		z-index: 50;
 		overflow-y: auto;
 	}
